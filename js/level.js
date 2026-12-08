@@ -226,6 +226,13 @@ export class LevelGenerator {
       pickups.push(this.makePickup(startX + 325, 236, false));
     }
 
+    // Occasional roaming datacenter Otter — appears every ~3-4 chunks to complicate fire cadence!
+    const otterInterval = sectorId >= 2 ? 3 : 4;
+    if (this.chunkCount >= 2 && (this.chunkCount % otterInterval === 0 || (pattern === 'cableSlide' && Math.random() < 0.35))) {
+      const otterX = pattern === 'gapJump' ? startX + chunkW - 70 : startX + Math.round(chunkW * 0.62);
+      enemies.push(new Enemy('otter', otterX, GROUND_Y - 24));
+    }
+
     // Periodic guaranteed weapon mod crate every 3 chunks so players unlock & upgrade mods rapidly!
     if (this.chunkCount % 3 === 0) {
       pickups.push(new Pickup('mod', startX + chunkW - 86, 316, this.randomModId()));

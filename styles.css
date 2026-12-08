@@ -258,6 +258,12 @@ body {
   color: var(--amber);
 }
 
+.buff-otter {
+  background: rgba(180, 83, 9, 0.28);
+  border: 1px solid #f59e0b;
+  color: #fde68a;
+}
+
 .buff-sudo {
   background: rgba(34, 229, 139, 0.18);
   border: 1px solid var(--emerald);

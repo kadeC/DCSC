@@ -21,7 +21,7 @@ const PENDING_SCORES_KEY = 'dcsc_uptime_1337_pending_v1';
 const HANDLE_KEY = 'dcsc_uptime_1337_handle_v1';
 const API_LEADERBOARD = '/api/leaderboard';
 const KONAMI_SEQ = ['up', 'up', 'down', 'down', 'left', 'right', 'left', 'right', 'b', 'a'];
-const ENDLESS_BOSS_ROTATION = ['dns', 'kernel', 'bgp', 'cloudbill'];
+const ENDLESS_BOSS_ROTATION = ['dns', 'lvv', 'kernel', 'bgp', 'cloudbill'];
 
 function escapeHtml(str) {
   return String(str)
@@ -81,7 +81,7 @@ export class Game {
     this.enemiesKilled = 0;
     this.sectorIndex = 0;
     this.endlessBossCursor = 0;
-    this.nextEndlessBossDist = 5600;
+    this.nextEndlessBossDist = 6800;
 
     this.shakeTimer = 0;
     this.shakeIntensity = 0;
@@ -660,7 +660,7 @@ export class Game {
     this.enemiesKilled = 0;
     this.sectorIndex = 0;
     this.endlessBossCursor = 0;
-    this.nextEndlessBossDist = 5600;
+    this.nextEndlessBossDist = 6800;
     this.shakeTimer = 0;
     this.bossIntroTimer = 0;
     this.hitStop = 0;
@@ -797,6 +797,7 @@ export class Game {
     let cd = modMeta.cooldown * (1 - (lvl - 1) * 0.12);
     if (p.isOverclocked) cd *= 0.6;
     if (p.isSudo) cd *= 0.72;
+    if (p.otterSlowTimer > 0 && !p.godMode) cd *= 2.35;
     p.fireCooldown = Math.max(0.065, cd);
     p.muzzleFlash = 0.06;
 
@@ -969,16 +970,16 @@ export class Game {
       if (Math.random() < 0.25) {
         this.spawnFloatingText(this.player.centerX, this.player.y - 12, 'UID=0 IMMUNE', COLORS.gold, 11);
       }
-      return;
+      return res;
     }
-    if (res === 'immune') return;
+    if (res === 'immune') return res;
     if (res === 'shield') {
       this.sound.sfxShieldBreak();
       this.addShake(6, 0.2);
       this.spawnExplosion(this.player.centerX, this.player.centerY, '#60a5fa', 16);
       this.spawnFloatingText(this.player.centerX, this.player.y - 10, 'FIREWALL BLOCKED!', '#60a5fa', 13);
       this.logSys('INFO  sec: Air-Gapped Firewall absorbed malicious payload');
-      return;
+      return res;
     }
 
     this.combo = 1;
@@ -993,6 +994,7 @@ export class Game {
     if (this.player.integrity <= 0) {
       this.triggerGameOver();
     }
+    return res;
   }
 
   collectPickup(pk) {
@@ -1050,13 +1052,13 @@ export class Game {
   spawnBossForCurrentSector() {
     const sec = this.currentSector;
     let bossType = sec.bossType;
-    if (sec.id === 5) {
+    if (sec.id === 6) {
       bossType = ENDLESS_BOSS_ROTATION[this.endlessBossCursor % ENDLESS_BOSS_ROTATION.length];
       this.endlessBossCursor++;
     }
     this.level.prepareBossArena(this.cameraX);
     this.boss = new Boss(bossType, this.cameraX);
-    if (sec.id === 5) {
+    if (sec.id === 6) {
       this.boss.maxHp = Math.round(this.boss.maxHp * 1.3);
       this.boss.hp = this.boss.maxHp;
     }
@@ -1143,9 +1145,9 @@ export class Game {
       this.cameraX += scroll * dt;
       this.distance = this.cameraX / 12;
 
-      if (sec.id < 5 && this.distance >= sec.bossDist) {
+      if (sec.id < 6 && this.distance >= sec.bossDist) {
         this.spawnBossForCurrentSector();
-      } else if (sec.id === 5 && this.distance >= this.nextEndlessBossDist) {
+      } else if (sec.id === 6 && this.distance >= this.nextEndlessBossDist) {
         this.spawnBossForCurrentSector();
       }
     }
@@ -1290,6 +1292,14 @@ export class Game {
           this.hitEnemy(e, 5);
           this.hitStop = 0.03;
           this.addShake(5, 0.14);
+        } else if (e.type === 'otter') {
+          const hitRes = this.damagePlayer(12, 'OTTER CHOMP!');
+          if (hitRes === 'hit') {
+            this.player.otterSlowTimer = 5.5;
+            this.sound.sfxOtterChomp();
+            this.spawnFloatingText(this.player.centerX, this.player.y - 26, 'FIRE RATE -55%!', COLORS.amber, 13);
+            this.logSys(pick(SYSLOG_QUIPS.otterHit));
+          }
         } else {
           this.damagePlayer(20, e.type === 'intern' ? 'FORCE PUSHED!' : 'SEGFAULT!');
         }
@@ -1318,7 +1328,7 @@ export class Game {
     if (this.boss && !this.boss.dead) {
       this.boss.update(dt, this.player, this.projectiles, this.enemies, this.particles, this.sound);
       if (overlaps(this.player, this.boss, 8)) {
-        this.damagePlayer(22, 'KERNEL PANIC!');
+        this.damagePlayer(22, this.boss.type === 'lvv' ? 'UNBADGED VENDOR!' : 'KERNEL PANIC!');
       }
       if (this.boss.beamActive > 0) {
         const beamBox = { x: this.cameraX, y: this.boss.beamY - 14, w: this.boss.x - this.cameraX, h: 28 };
@@ -1332,6 +1342,27 @@ export class Game {
           const colBox = { x: col.x + 6, y: 56, w: col.w - 12, h: GROUND_Y - 56 };
           if (overlaps(this.player, colBox, 4)) {
             this.damagePlayer(20, col.label + '!');
+          }
+        }
+      }
+      // Active LVV Fiber-Optic Cable Whips (sample along sinusoidal whip lash curve!)
+      if (this.boss.whips && this.boss.whips.length) {
+        const handX = this.boss.x + 10;
+        const handY = this.boss.y + this.boss.h * 0.48;
+        for (const w of this.boss.whips) {
+          if (w.active <= 0) continue;
+          const tipX = Math.max(this.cameraX + 18, handX - w.reach);
+          for (let s = 1; s <= 18; s++) {
+            const t = s / 18;
+            const wx = handX + (tipX - handX) * t;
+            const baseY = handY + (w.curY - handY) * t;
+            const wave = Math.sin(t * Math.PI * 3 - this.time * 32 + w.phase) * (14 * Math.sin(t * Math.PI));
+            const wy = baseY + wave;
+            const segBox = { x: wx - 9, y: wy - 9, w: 18, h: 18 };
+            if (overlaps(this.player, segBox, 2)) {
+              this.damagePlayer(20, 'FIBER WHIPPED!');
+              break;
+            }
           }
         }
       }
@@ -1370,6 +1401,7 @@ export class Game {
       fork: COLORS.crimson,
       miniFork: COLORS.crimson,
       intern: COLORS.orange,
+      otter: COLORS.hazard,
     };
     const popColor = colorMap[e.type] || COLORS.cyan;
     this.spawnExplosion(e.x + e.w * 0.5, e.y + e.h * 0.5, popColor, 16);
@@ -1380,6 +1412,7 @@ export class Game {
       fork: `REAPED +${pts}`,
       miniFork: `KILL -9 +${pts}`,
       intern: `PR REJECTED +${pts}`,
+      otter: `OTTER SHUSHED +${pts}`,
     };
     this.spawnFloatingText(e.x + e.w * 0.5, e.y - 6, tagMap[e.type] || `+${pts}`, popColor, 12);
 
@@ -1388,11 +1421,12 @@ export class Game {
       this.enemies.push(new Enemy('miniFork', e.x + 10, e.y, { vx: 75, vy: -330 }));
     }
 
-    if (Math.random() < 0.42) {
+    if (e.type === 'otter' || Math.random() < 0.42) {
       if (e.type === 'leak') this.logSys(pick(SYSLOG_QUIPS.killLeak));
       else if (e.type === 'drone') this.logSys(pick(SYSLOG_QUIPS.killDrone));
       else if (e.type === 'fork') this.logSys(pick(SYSLOG_QUIPS.killFork));
       else if (e.type === 'intern') this.logSys(pick(SYSLOG_QUIPS.killIntern));
+      else if (e.type === 'otter') this.logSys(pick(SYSLOG_QUIPS.killOtter));
     }
 
     if (Math.random() < 0.24) {
@@ -1419,7 +1453,7 @@ export class Game {
     this.dom.comboVal.classList.toggle('hot', this.combo >= 3);
 
     this.dom.sectorVal.textContent = sec.code;
-    const goalTxt = sec.id < 5 ? ` / ${sec.bossDist}m` : ' ∞';
+    const goalTxt = sec.id < 6 ? ` / ${sec.bossDist}m` : ' ∞';
     this.dom.distVal.textContent = `${Math.floor(this.distance)}m${goalTxt}`;
 
     const dashReady = p.dashCooldown <= 0;
@@ -1442,6 +1476,7 @@ export class Game {
     if (p.godMode) buffs.push('<span class="buff buff-god">UID=0 GOD</span>');
     if (p.hasShield) buffs.push('<span class="buff buff-fw">FIREWALL</span>');
     if (p.coffeeTimer > 0) buffs.push(`<span class="buff buff-mate">MATE ${p.coffeeTimer.toFixed(1)}s</span>`);
+    if (p.otterSlowTimer > 0) buffs.push(`<span class="buff buff-otter">OTTER SLOW ${p.otterSlowTimer.toFixed(1)}s</span>`);
     if (p.isSudo) buffs.push(`<span class="buff buff-sudo">SUDO ${p.sudoTimer.toFixed(1)}s</span>`);
     this.dom.buffsWrap.innerHTML = buffs.join('');
   }

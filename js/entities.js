@@ -49,9 +49,10 @@ export class Player {
       ddos: 0,
     };
 
-    // Power-up timers
+    // Power-up & debuff timers
     this.coffeeTimer = 0;
     this.sudoTimer = 0;
+    this.otterSlowTimer = 0;
 
     // Animation state
     this.runCycle = 0;
@@ -124,6 +125,7 @@ export class Player {
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.coffeeTimer > 0) this.coffeeTimer = Math.max(0, this.coffeeTimer - dt);
     if (this.sudoTimer > 0) this.sudoTimer = Math.max(0, this.sudoTimer - dt);
+    if (this.otterSlowTimer > 0) this.otterSlowTimer = Math.max(0, this.otterSlowTimer - dt);
 
     this.squashX += (1 - this.squashX) * Math.min(1, dt * 14);
     this.squashY += (1 - this.squashY) * Math.min(1, dt * 14);
@@ -489,6 +491,16 @@ export class Enemy {
       this.score = 350;
       this.vx = -175;
       this.tag = 'git push -f';
+    } else if (type === 'otter') {
+      this.w = 40;
+      this.h = 24;
+      this.hp = 2;
+      this.maxHp = 2;
+      this.score = 320;
+      this.vx = extra.vx ?? -128;
+      this.vy = 0;
+      this.hopTimer = 0.6 + Math.random() * 0.9;
+      this.tag = 'OTTER // SLOW';
     }
   }
 
@@ -533,6 +545,25 @@ export class Enemy {
     } else if (this.type === 'intern') {
       this.x += this.vx * dt;
       this.y = GROUND_Y - this.h;
+    } else if (this.type === 'otter') {
+      // Scurrying river otter with agile bounding hops & gap avoidance!
+      this.vy += PHYSICS.GRAVITY * 0.85 * dt;
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      const aheadX = this.vx < 0 ? this.x - 6 : this.x + this.w + 6;
+      const overGap = gaps.some(g => aheadX > g.x && aheadX < g.x + g.w);
+      if (overGap && this.y + this.h >= GROUND_Y - 2) {
+        this.vy = -340; // Otter playfully leaps across floor tile gaps!
+      }
+      if (this.y + this.h >= GROUND_Y) {
+        this.y = GROUND_Y - this.h;
+        this.vy = 0;
+        this.hopTimer -= dt;
+        if (this.hopTimer <= 0) {
+          this.vy = -215 - Math.random() * 55;
+          this.hopTimer = 0.85 + Math.random() * 0.85;
+        }
+      }
     }
   }
 }
@@ -540,15 +571,20 @@ export class Enemy {
 export class Boss {
   constructor(type, arenaX) {
     this.id = NEXT_ENTITY_ID++;
-    this.type = type; // 'dns' | 'kernel' | 'bgp' | 'cloudbill'
+    this.type = type; // 'dns' | 'lvv' | 'kernel' | 'bgp' | 'cloudbill'
     this.arenaX = arenaX;
     this.x = arenaX + 860;
     this.targetX = arenaX + 740;
-    this.y = type === 'dns' ? 160 : type === 'bgp' ? 140 : type === 'cloudbill' ? 145 : 210;
-    this.w = type === 'kernel' ? 128 : type === 'cloudbill' ? 124 : 112;
-    this.h = type === 'kernel' ? 170 : type === 'cloudbill' ? 148 : type === 'bgp' ? 116 : 132;
+    this.y =
+      type === 'dns' ? 160
+      : type === 'lvv' ? 236
+      : type === 'bgp' ? 140
+      : type === 'cloudbill' ? 145
+      : 210;
+    this.w = type === 'kernel' ? 128 : type === 'cloudbill' ? 124 : type === 'lvv' ? 112 : 112;
+    this.h = type === 'kernel' ? 170 : type === 'cloudbill' ? 148 : type === 'lvv' ? 144 : type === 'bgp' ? 116 : 132;
 
-    const hpMap = { dns: 44, kernel: 64, bgp: 76, cloudbill: 94 };
+    const hpMap = { dns: 44, lvv: 58, kernel: 66, bgp: 78, cloudbill: 94 };
     this.maxHp = hpMap[type] || 60;
     this.hp = this.maxHp;
     this.phase = 1;
@@ -559,7 +595,7 @@ export class Boss {
     this.entered = false;
     this.dead = false;
 
-    // Horizontal beam attack (DNS / Kernel)
+    // Horizontal beam attack (DNS / Kernel / CloudBill)
     this.beamWarning = 0;
     this.beamActive = 0;
     this.beamY = 360;
@@ -568,8 +604,12 @@ export class Boss {
     this.columns = []; // { x, w, warn, active, label, color }
     this.teleportTrail = null; // { fromX, fromY, toX, toY, alpha }
 
+    // Fiber-optic cable whips (LVV — Low Voltage Vendor)
+    this.whips = []; // { warn, maxWarn, active, maxActive, fromY, toY, curY, reach, color, label, phase, cracked }
+
     const names = {
       dns: "IT'S ALWAYS DNS",
+      lvv: 'LVV // LOW VOLTAGE VENDOR',
       kernel: 'KERNEL PANIC 0xDEADBEEF',
       bgp: 'BGP HIJACKER // AS666',
       cloudbill: 'THE CLOUD BILL ($999K/MO)',
@@ -603,6 +643,29 @@ export class Boss {
       }
     }
 
+    // Update LVV Fiber Optic Cable Whips
+    for (let i = this.whips.length - 1; i >= 0; i--) {
+      const w = this.whips[i];
+      if (w.warn > 0) {
+        w.warn -= dt;
+        if (w.warn <= 0) {
+          w.active = w.maxActive;
+          w.curY = w.fromY;
+          if (!w.cracked) {
+            w.cracked = true;
+            sound.sfxWhipCrack();
+          }
+        }
+      } else if (w.active > 0) {
+        w.active -= dt;
+        const progress = 1 - Math.max(0, w.active) / w.maxActive;
+        w.curY = w.fromY + (w.toY - w.fromY) * progress;
+        if (w.active <= 0) {
+          this.whips.splice(i, 1);
+        }
+      }
+    }
+
     if (!this.entered) {
       this.x += (this.targetX - this.x) * Math.min(1, dt * 3.5);
       if (Math.abs(this.x - this.targetX) < 4) {
@@ -619,6 +682,10 @@ export class Boss {
     if (this.type === 'dns') {
       this.y = 165 + Math.sin(this.timer * (enraged ? 2.5 : 1.7)) * 88;
       this.x = this.targetX + Math.cos(this.timer * 1.1) * 38;
+    } else if (this.type === 'lvv') {
+      // Strides & hovers on rolling fiber-reel cart along the right aisle
+      this.y = 248 + Math.sin(this.timer * (enraged ? 2.6 : 1.7)) * 44;
+      this.x = this.targetX + Math.sin(this.timer * (enraged ? 1.8 : 1.15)) * 68;
     } else if (this.type === 'kernel') {
       this.y = 225 + Math.sin(this.timer * (enraged ? 2.1 : 1.3)) * 55;
       this.x = this.targetX + Math.sin(this.timer * 0.9) * 44;
@@ -652,6 +719,86 @@ export class Boss {
 
     const originX = this.x + 12;
     const originY = this.y + this.h * 0.5;
+
+    if (this.type === 'lvv') {
+      // LVV (LOW VOLTAGE VENDOR) — Glowing OS2/OM4 Fiber Optic Whip Specialist!
+      this.attackTimer = enraged ? 1.45 : 1.95;
+      if (this.attackIndex === 0) {
+        // Horizontal OS2 Yellow Fiber Whip Lash aimed at player height (plus a 2nd staggered OM4 Aqua whip when enraged!)
+        const targetY = Math.max(220, Math.min(GROUND_Y - 22, player.centerY));
+        this.whips.push({
+          warn: enraged ? 0.68 : 0.82,
+          maxWarn: enraged ? 0.68 : 0.82,
+          active: 0,
+          maxActive: 0.42,
+          fromY: targetY,
+          toY: targetY,
+          curY: targetY,
+          reach: 740,
+          color: COLORS.hazard, // OS2 Single-Mode Yellow Fiber!
+          label: 'OS2 FIBER WHIP',
+          phase: this.timer,
+          cracked: false,
+        });
+        if (enraged) {
+          const altY = targetY > 340 ? 255 : GROUND_Y - 24;
+          this.whips.push({
+            warn: 1.05,
+            maxWarn: 1.05,
+            active: 0,
+            maxActive: 0.42,
+            fromY: altY,
+            toY: altY,
+            curY: altY,
+            reach: 740,
+            color: COLORS.cyan, // OM4 Multimode Aqua Fiber!
+            label: 'OM4 DOUBLE LASH',
+            phase: this.timer + 1.9,
+            cracked: false,
+          });
+        }
+      } else if (this.attackIndex === 1) {
+        // Sweeping OM4 Aqua Fiber Lasso arcing top-to-bottom or bottom-to-top across the aisle!
+        const sweepDown = Math.random() < 0.5;
+        const fromY = sweepDown ? 215 : GROUND_Y - 20;
+        const toY = sweepDown ? GROUND_Y - 20 : 215;
+        this.whips.push({
+          warn: enraged ? 0.72 : 0.86,
+          maxWarn: enraged ? 0.72 : 0.86,
+          active: 0,
+          maxActive: enraged ? 0.62 : 0.74,
+          fromY,
+          toY,
+          curY: fromY,
+          reach: 720,
+          color: COLORS.cyan,
+          label: 'OM4 FIBER SWEEP',
+          phase: this.timer,
+          cracked: false,
+        });
+      } else {
+        // Toss bouncing unlabeled LC/SC fiber-spool bolts + occasionally release a roaming Otter!
+        const count = enraged ? 4 : 3;
+        for (let i = 0; i < count; i++) {
+          projectiles.push(new Projectile(
+            originX,
+            originY - 12,
+            -270 - i * 68,
+            -210 - i * 45,
+            false,
+            i % 2 === 0 ? 'OS2' : 'OM4',
+            i % 2 === 0 ? COLORS.hazard : COLORS.cyan,
+            1,
+            { kind: 'mortar', gravity: 880, bounces: 3, w: 15, h: 15, life: 3.0 }
+          ));
+        }
+        sound.sfxWhipCrack();
+        if (enemies.length < 2 && !enemies.some(e => e.type === 'otter')) {
+          enemies.push(new Enemy('otter', this.x - 24, GROUND_Y - 24, { vx: -140 }));
+        }
+      }
+      return;
+    }
 
     if (this.type === 'dns' || this.type === 'kernel') {
       if (this.attackIndex === 0) {

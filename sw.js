@@ -1,6 +1,6 @@
 // DCSC // UPTIME 1337 — Offline-first PWA Service Worker
 
-const CACHE_NAME = 'dcsc-uptime1337-v4';
+const CACHE_NAME = 'dcsc-uptime1337-v5';
 const CORE_ASSETS = [
   '/',
   '/index.html',

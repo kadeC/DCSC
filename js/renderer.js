@@ -565,11 +565,16 @@ export class Renderer {
       ctx.fillStyle = visorColor;
       ctx.fillRect(0, -40, 9, 3);
 
-      // Weapon Blaster colored by active Mod!
+      // Weapon Blaster colored by active Mod (or sputtered amber-brown while Otter-throttled!)
       ctx.fillStyle = '#3c516b';
       ctx.fillRect(2, -29, 16, 6);
-      ctx.fillStyle = modMeta.color;
+      ctx.fillStyle = p.otterSlowTimer > 0 ? '#d97706' : modMeta.color;
       ctx.fillRect(14, -28, 7, 4);
+      if (p.otterSlowTimer > 0 && Math.floor(time * 12) % 2 === 0) {
+        ctx.fillStyle = '#f2c94c';
+        ctx.fillRect(18, -32, 3, 2);
+        ctx.fillRect(21, -24, 3, 2);
+      }
 
       if (p.muzzleFlash > 0) {
         ctx.fillStyle = '#ffffff';
@@ -692,11 +697,96 @@ export class Renderer {
       ctx.fillRect(e.x + 13, e.y + 2, 12, 11);
       ctx.fillStyle = COLORS.cyan;
       ctx.fillRect(e.x + 1, e.y + 14, 9, 7);
+    } else if (e.type === 'otter') {
+      // Cute sleek river Otter scurrying through the Cold Aisle chewing an OM4 fiber patch cord!
+      const facing = e.vx <= 0 ? 1 : -1; // default sprites face left toward player
+      const bob = Math.sin(time * 16 + e.id) * 1.6;
+      const tailWag = Math.sin(time * 14 + e.id) * 3.5;
+
+      ctx.save();
+      ctx.translate(e.x + e.w * 0.5, e.y + e.h * 0.5);
+      ctx.scale(facing, 1);
+
+      // Sleek undulating tail (back right)
+      ctx.strokeStyle = flash ? '#ffffff' : '#5e351e';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(12, 3);
+      ctx.quadraticCurveTo(20, 4 + tailWag, 24, 1 + tailWag * 0.8);
+      ctx.stroke();
+
+      // Little paddling feet
+      const pawStep = Math.sin(time * 22 + e.id) * 3;
+      ctx.fillStyle = '#472515';
+      ctx.fillRect(-10 + pawStep, 7, 5, 5);
+      ctx.fillRect(5 - pawStep, 7, 5, 5);
+
+      // Sleek chestnut torso
+      ctx.fillStyle = flash ? '#ffffff' : '#7c4a2d';
+      ctx.beginPath();
+      ctx.ellipse(2, 2 + bob * 0.5, 14, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cream belly patch
+      ctx.fillStyle = flash ? '#ffffff' : '#d6b08c';
+      ctx.beginPath();
+      ctx.ellipse(1, 5 + bob * 0.5, 9, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cute round head (facing left)
+      ctx.fillStyle = flash ? '#ffffff' : '#8a5434';
+      ctx.beginPath();
+      ctx.arc(-11, -2 + bob, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Little rounded otter ears
+      ctx.fillStyle = '#5e351e';
+      ctx.beginPath();
+      ctx.arc(-14, -9 + bob, 2.6, 0, Math.PI * 2);
+      ctx.arc(-7, -9 + bob, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cream snout & shiny dark nose
+      ctx.fillStyle = '#e5c6a8';
+      ctx.beginPath();
+      ctx.ellipse(-16, 0 + bob, 4.5, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1b1310';
+      ctx.beginPath();
+      ctx.arc(-19, -1 + bob, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bright expressive eye + white glint
+      ctx.fillStyle = '#0d0907';
+      ctx.fillRect(-14, -5 + bob, 3, 3);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-13.5, -4.5 + bob, 1.2, 1.2);
+
+      // Tiny whiskers
+      ctx.strokeStyle = 'rgba(230, 241, 255, 0.75)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-17, 1 + bob);
+      ctx.lineTo(-22, -0.5 + bob);
+      ctx.moveTo(-17, 2 + bob);
+      ctx.lineTo(-22, 3.5 + bob);
+      ctx.stroke();
+
+      // Glowing chewed aqua fiber cable clamped in its mouth!
+      ctx.strokeStyle = Math.floor(time * 10) % 2 === 0 ? COLORS.cyan : COLORS.hazard;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-17, 2 + bob);
+      ctx.quadraticCurveTo(-23, 8 + bob, -18, 11 + bob);
+      ctx.stroke();
+
+      ctx.restore();
     }
 
     ctx.font = '700 9px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(230, 241, 255, 0.85)';
+    ctx.fillStyle = e.type === 'otter' ? COLORS.hazard : 'rgba(230, 241, 255, 0.85)';
     ctx.fillText(e.tag, e.x + e.w * 0.5, e.y - 7);
     ctx.restore();
   }
@@ -720,6 +810,97 @@ export class Renderer {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
+    }
+
+    // LVV Glowing Fiber-Optic Cable Whips (Telegraph + Active Sinusoidal Lash)
+    if (boss.whips && boss.whips.length) {
+      const handX = boss.x + 10;
+      const handY = boss.y + boss.h * 0.48;
+      for (const w of boss.whips) {
+        const tipX = Math.max(cameraX + 18, handX - w.reach);
+        if (w.warn > 0) {
+          // Flashing fiber trajectory warning
+          ctx.save();
+          ctx.strokeStyle = Math.floor(time * 24) % 2 === 0 ? w.color : '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([10, 7]);
+          ctx.beginPath();
+          ctx.moveTo(handX, handY);
+          ctx.lineTo(tipX, w.fromY);
+          ctx.stroke();
+          if (Math.abs(w.toY - w.fromY) > 10) {
+            ctx.globalAlpha = 0.45;
+            ctx.beginPath();
+            ctx.moveTo(handX, handY);
+            ctx.lineTo(tipX, w.toY);
+            ctx.stroke();
+            ctx.fillStyle = w.color;
+            ctx.globalAlpha = 0.1;
+            ctx.beginPath();
+            ctx.moveTo(handX, handY);
+            ctx.lineTo(tipX, w.fromY);
+            ctx.lineTo(tipX, w.toY);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+          ctx.font = '700 10.5px "JetBrains Mono", monospace';
+          ctx.fillStyle = w.color;
+          ctx.textAlign = 'right';
+          ctx.fillText(`>> ${w.label} <<`, handX - 24, Math.min(w.fromY, w.toY) - 8);
+          ctx.restore();
+        } else if (w.active > 0) {
+          // Dynamic cracking fiber-optic cable with outer laser glow + hot white core + LC spark tip
+          const steps = 22;
+          const pts = [];
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const px = handX + (tipX - handX) * t;
+            const baseY = handY + (w.curY - handY) * t;
+            const wave = Math.sin(t * Math.PI * 3 - time * 32 + w.phase) * (14 * Math.sin(t * Math.PI));
+            pts.push({ x: px, y: baseY + wave });
+          }
+
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+
+          // Outer neon cladding aura
+          ctx.strokeStyle = w.color;
+          ctx.globalAlpha = 0.32;
+          ctx.lineWidth = 14;
+          ctx.beginPath();
+          pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+          ctx.stroke();
+
+          // Main OS2 / OM4 jacket cable
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = w.color;
+          ctx.lineWidth = 5.5;
+          ctx.beginPath();
+          pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+          ctx.stroke();
+
+          // Inner coherent fiber-optic light core
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+          ctx.stroke();
+
+          // Snapping LC Connector laser tip
+          const tip = pts[pts.length - 1];
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(tip.x, tip.y, 7 + Math.sin(time * 40) * 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = w.color;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
     }
 
     // Vertical Falling 502 / Egress Slam Columns (BGP & Cloud Bill Bosses)
@@ -812,6 +993,110 @@ export class Renderer {
       ctx.font = '700 11px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillText(':53', cx - 10, cy + 4);
+    } else if (boss.type === 'lvv') {
+      // LVV // LOW VOLTAGE VENDOR — Hi-Vis Contractor with Spinning OS2/OM4 Fiber Spools & Whip Gauntlet
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Spinning Fiber-Optic Cable Reel Backpack (behind contractor, right side)
+      ctx.save();
+      ctx.translate(28, -2);
+      ctx.rotate(time * (boss.phase === 2 ? 4.8 : 2.6));
+      ctx.fillStyle = '#1c2633';
+      ctx.strokeStyle = COLORS.hazard;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = COLORS.cyan;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 21, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let s = 0; s < 4; s++) {
+        const a = (Math.PI / 2) * s;
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * 30, Math.sin(a) * 30);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Hovering rolling vendor cart base
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-38, 44, 72, 16);
+      ctx.strokeStyle = COLORS.hazard;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-38, 44, 72, 16);
+      ctx.fillStyle = boss.phase === 2 ? COLORS.crimson : COLORS.cyan;
+      ctx.fillRect(-26, 60, 14, 5);
+      ctx.fillRect(10, 60, 14, 5);
+
+      // Hi-Vis Contractor Safety Vest Torso
+      ctx.fillStyle = flash ? '#ffffff' : '#c4e829';
+      ctx.fillRect(-30, -24, 56, 68);
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-30, -24, 56, 68);
+
+      // Reflective Silver Safety Stripes
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-30, -4, 56, 7);
+      ctx.fillRect(-30, 16, 56, 7);
+      ctx.fillRect(-16, -24, 6, 48);
+      ctx.fillRect(6, -24, 6, 48);
+
+      // LVV Contractor ID Badge
+      ctx.fillStyle = '#090d12';
+      ctx.fillRect(-15, -18, 28, 16);
+      ctx.strokeStyle = boss.phase === 2 ? COLORS.crimson : COLORS.cyan;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-15, -18, 28, 16);
+      ctx.font = '800 10px "JetBrains Mono", monospace';
+      ctx.fillStyle = boss.phase === 2 ? COLORS.crimson : COLORS.hazard;
+      ctx.textAlign = 'center';
+      ctx.fillText('LVV', -1, -6.5);
+
+      // Head + Visor + Yellow Hard Hat + LED Headlamp
+      ctx.fillStyle = flash ? '#ffffff' : '#293548';
+      ctx.fillRect(-20, -54, 38, 30);
+      ctx.fillStyle = '#0a0f18';
+      ctx.fillRect(-22, -46, 26, 11);
+      ctx.fillStyle = boss.phase === 2 ? COLORS.crimson : COLORS.cyan;
+      ctx.fillRect(-20, -43, 18, 5);
+
+      // Hard Hat Dome & Brim
+      ctx.fillStyle = flash ? '#ffffff' : COLORS.hazard;
+      ctx.beginPath();
+      ctx.arc(-1, -52, 23, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(-30, -54, 56, 6);
+
+      // Headlamp glow
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-28, -60, 7, 6);
+      ctx.fillStyle = 'rgba(242, 201, 76, 0.16)';
+      ctx.beginPath();
+      ctx.moveTo(-28, -57);
+      ctx.lineTo(-95, -75);
+      ctx.lineTo(-95, -36);
+      ctx.closePath();
+      ctx.fill();
+
+      // Whip-wielding front gauntlet holding coiled glowing fiber cable
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-46, -8, 20, 14);
+      ctx.strokeStyle = Math.floor(time * 12) % 2 === 0 ? COLORS.hazard : COLORS.cyan;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(-48, 0, 10, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
     } else if (boss.type === 'kernel') {
       ctx.fillStyle = flash ? '#ffffff' : '#1a1419';
       ctx.fillRect(boss.x, boss.y, boss.w, boss.h);

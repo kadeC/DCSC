@@ -1,6 +1,6 @@
 // DCSC // UPTIME 1337 — Cloudflare Worker + Global D1 Leaderboard API
 
-const ALLOWED_SECTORS = new Set(['SEC-01', 'SEC-02', 'SEC-03', 'SEC-04', 'SEC-05']);
+const ALLOWED_SECTORS = new Set(['SEC-01', 'SEC-02', 'SEC-03', 'SEC-04', 'SEC-05', 'SEC-06']);
 const MAX_SCORE = 50_000_000;
 const TOP_LIMIT = 8;
 

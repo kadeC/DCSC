@@ -165,6 +165,20 @@ export class SoundEngine {
     this.playNoise(0.12, 0.14, 2400);
   }
 
+  sfxWhipCrack() {
+    // Crisp high-frequency fiber-optic whip snap + laser zing
+    this.playNoise(0.11, 0.3, 2800);
+    this.playTone(1480, 0.09, 'sawtooth', 0.2, 260);
+    this.playTone(920, 0.07, 'triangle', 0.14, 1800, 0.02);
+  }
+
+  sfxOtterChomp() {
+    // Cheeky squeak followed by downward fire-rate throttle tone
+    this.playTone(880, 0.06, 'sine', 0.2, 1320);
+    this.playTone(1240, 0.05, 'triangle', 0.16, 780, 0.05);
+    this.playTone(340, 0.22, 'sawtooth', 0.18, 120, 0.09);
+  }
+
   sfxEnemyHit() {
     this.playTone(310, 0.055, 'square', 0.14, 160);
   }
