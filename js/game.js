@@ -17,8 +17,19 @@ import { LevelGenerator } from './level.js';
 import { Renderer } from './renderer.js';
 
 const STORAGE_KEY = 'dcsc_uptime_1337_scores_v1';
+const PENDING_SCORES_KEY = 'dcsc_uptime_1337_pending_v1';
+const HANDLE_KEY = 'dcsc_uptime_1337_handle_v1';
+const API_LEADERBOARD = '/api/leaderboard';
 const KONAMI_SEQ = ['up', 'up', 'down', 'down', 'left', 'right', 'left', 'right', 'b', 'a'];
 const ENDLESS_BOSS_ROTATION = ['dns', 'kernel', 'bgp', 'cloudbill'];
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 function overlaps(a, b, pad = 2) {
   return (
@@ -87,6 +98,11 @@ export class Game {
     this.deferredInstallPrompt = null;
     this.dpadPointerId = null;
 
+    // Global cross-device leaderboard state
+    this.leaderboardMode = 'syncing'; // syncing | global | local
+    this.lastSubmittedId = null;
+    this.submittingScore = false;
+
     this.player = new Player(120, GROUND_Y - 46);
     this.enemies = [];
     this.projectiles = [];
@@ -111,6 +127,7 @@ export class Game {
     this.initPwaAndTouch();
     this.bindEvents();
     this.renderLeaderboard();
+    this.syncLeaderboard();
     this.logSys('INFO  boot: DCSC // UPTIME 1337 kernel initialized — press START');
     this.updateHud();
 
@@ -210,8 +227,11 @@ export class Game {
       goSector: document.getElementById('go-sector'),
       handleForm: document.getElementById('handle-form'),
       handleInput: document.getElementById('handle-input'),
+      btnCommitScore: document.getElementById('btn-commit-score'),
       leaderboardList: document.getElementById('leaderboard-list'),
       titleLeaderboard: document.getElementById('title-leaderboard'),
+      titleLbStatus: document.getElementById('title-lb-status'),
+      goLbStatus: document.getElementById('go-lb-status'),
     };
   }
 
@@ -424,13 +444,37 @@ export class Game {
       else if (this.state === 'PAUSED') this.resumeGame();
     });
 
-    this.dom.handleForm.addEventListener('submit', (e) => {
+    this.dom.handleForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (this.submittingScore) return;
       const raw = (this.dom.handleInput.value || 'SRE').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
-      const handle = raw.padEnd(3, 'X');
-      this.saveHighScore(handle);
-      this.dom.handleForm.classList.add('hidden');
-      this.renderLeaderboard();
+      const handle = (raw || 'SRE').padEnd(3, 'X');
+      try { localStorage.setItem(HANDLE_KEY, handle); } catch {}
+
+      this.submittingScore = true;
+      if (this.dom.btnCommitScore) {
+        this.dom.btnCommitScore.disabled = true;
+        this.dom.btnCommitScore.textContent = 'SYNCING...';
+      }
+      try {
+        await this.saveHighScore(handle);
+        this.dom.handleForm.classList.add('hidden');
+        this.renderLeaderboard();
+      } finally {
+        this.submittingScore = false;
+        if (this.dom.btnCommitScore) {
+          this.dom.btnCommitScore.disabled = false;
+          this.dom.btnCommitScore.textContent = 'COMMIT LOG';
+        }
+      }
+    });
+
+    // Re-sync global leaderboard automatically when returning online or switching back from another device
+    window.addEventListener('online', () => this.syncLeaderboard());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && this.state !== 'PLAYING') {
+        this.syncLeaderboard();
+      }
     });
 
     // Slide-across multi-touch D-Pad (Left / Slide / Right with seamless thumb roll!)
@@ -679,15 +723,25 @@ export class Game {
     this.sound.sfxGameOver();
     this.logSys('CRIT  sev1: ALL NODES DOWN — post-mortem scheduled for Monday 08:00');
 
+    this.lastSubmittedId = null;
     this.dom.goScore.textContent = this.score.toLocaleString();
     this.dom.goDist.textContent = `${Math.floor(this.distance)}m`;
     this.dom.goRacks.textContent = String(this.racksFixed);
     this.dom.goSector.textContent = this.currentSector.code;
-    this.dom.handleInput.value = '';
-    this.dom.handleForm.classList.remove('hidden');
+    let savedHandle = '';
+    try { savedHandle = localStorage.getItem(HANDLE_KEY) || ''; } catch {}
+    this.dom.handleInput.value = savedHandle;
+    if (this.score > 0) {
+      this.dom.handleForm.classList.remove('hidden');
+    } else {
+      this.dom.handleForm.classList.add('hidden');
+    }
     this.renderLeaderboard();
     this.dom.gameoverModal.classList.remove('hidden');
-    setTimeout(() => this.dom.handleInput.focus(), 80);
+    this.syncLeaderboard();
+    if (this.score > 0) {
+      setTimeout(() => this.dom.handleInput.focus(), 80);
+    }
   }
 
   logSys(message) {
@@ -1403,15 +1457,9 @@ export class Game {
     }
   }
 
-  saveHighScore(handle) {
-    this.highScores.push({
-      handle,
-      score: this.score,
-      sector: this.currentSector.code,
-      dist: Math.floor(this.distance),
-    });
-    this.highScores.sort((a, b) => b.score - a.score);
-    this.highScores = this.highScores.slice(0, 5);
+  cacheHighScores(scores) {
+    if (!Array.isArray(scores) || !scores.length) return;
+    this.highScores = scores.slice(0, 8);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.highScores));
     } catch {
@@ -1419,17 +1467,144 @@ export class Game {
     }
   }
 
+  setLeaderboardStatus(mode) {
+    this.leaderboardMode = mode;
+    const label = mode === 'global' ? '● GLOBAL' : mode === 'syncing' ? 'SYNC...' : 'LOCAL';
+    for (const el of [this.dom.titleLbStatus, this.dom.goLbStatus]) {
+      if (!el) continue;
+      el.textContent = label;
+      el.className = `lb-status mono ${mode}`;
+    }
+  }
+
+  async syncLeaderboard() {
+    if (location.protocol === 'file:') {
+      this.setLeaderboardStatus('local');
+      return;
+    }
+    this.setLeaderboardStatus('syncing');
+    await this.flushPendingScores();
+    await this.fetchGlobalLeaderboard();
+  }
+
+  async fetchGlobalLeaderboard() {
+    try {
+      const res = await fetch(API_LEADERBOARD, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data && data.ok && Array.isArray(data.scores) && data.scores.length) {
+        this.cacheHighScores(data.scores);
+        this.setLeaderboardStatus('global');
+        this.renderLeaderboard();
+        return true;
+      }
+      throw new Error('Invalid leaderboard payload');
+    } catch {
+      this.setLeaderboardStatus('local');
+      return false;
+    }
+  }
+
+  queuePendingScore(entry) {
+    try {
+      const raw = localStorage.getItem(PENDING_SCORES_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(list)) {
+        list.push(entry);
+        localStorage.setItem(PENDING_SCORES_KEY, JSON.stringify(list.slice(-10)));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  async flushPendingScores() {
+    let pending = [];
+    try {
+      const raw = localStorage.getItem(PENDING_SCORES_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) pending = parsed;
+    } catch {
+      return;
+    }
+    if (!pending.length) return;
+
+    const remaining = [];
+    for (const item of pending) {
+      try {
+        const res = await fetch(API_LEADERBOARD, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(item),
+        });
+        if (!res.ok) remaining.push(item);
+      } catch {
+        remaining.push(item);
+      }
+    }
+    try {
+      if (remaining.length) localStorage.setItem(PENDING_SCORES_KEY, JSON.stringify(remaining));
+      else localStorage.removeItem(PENDING_SCORES_KEY);
+    } catch {}
+  }
+
+  async saveHighScore(handle) {
+    const payload = {
+      handle,
+      score: Math.floor(this.score),
+      sector: this.currentSector.code,
+      dist: Math.floor(this.distance),
+      racks: this.racksFixed,
+      godMode: this.godModeEnabled ? 1 : 0,
+    };
+
+    // Attempt global Cloudflare D1 commit first
+    if (location.protocol !== 'file:') {
+      try {
+        const res = await fetch(API_LEADERBOARD, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.ok && Array.isArray(data.scores)) {
+            this.lastSubmittedId = data.insertedId ?? null;
+            this.cacheHighScores(data.scores);
+            this.setLeaderboardStatus('global');
+            const rankMsg = data.rank ? ` (#${data.rank} global!)` : '';
+            this.logSys(`OK    d1: post-mortem committed by ${handle}${rankMsg}`);
+            return;
+          }
+        }
+      } catch {
+        // Offline or local dev server — fall back to local cache + sync queue
+      }
+    }
+
+    // Offline / local fallback + queue for automatic global sync once back online
+    this.queuePendingScore(payload);
+    this.highScores.push(payload);
+    this.highScores.sort((a, b) => b.score - a.score);
+    this.cacheHighScores(this.highScores);
+    this.setLeaderboardStatus('local');
+    this.logSys(`WARN  offline: ${handle} cached locally — will sync globally when online`);
+  }
+
   renderLeaderboard() {
     const html = this.highScores
-      .map(
-        (entry, i) => `
-      <li class="lb-row">
+      .slice(0, 8)
+      .map((entry, i) => {
+        const isYou = this.lastSubmittedId !== null && entry.id === this.lastSubmittedId;
+        const godMark = entry.godMode ? '<span class="lb-god" title="UID=0 God Mode">⚡</span>' : '';
+        return `
+      <li class="lb-row${isYou ? ' lb-row-you' : ''}">
         <span class="lb-rank">#${i + 1}</span>
-        <span class="lb-handle">${entry.handle}</span>
-        <span class="lb-sector">${entry.sector}</span>
-        <span class="lb-score">${entry.score.toLocaleString()}</span>
-      </li>`
-      )
+        <span class="lb-handle">${escapeHtml(entry.handle)}${godMark}</span>
+        <span class="lb-sector">${escapeHtml(entry.sector)}</span>
+        <span class="lb-score">${Number(entry.score || 0).toLocaleString()}</span>
+      </li>`;
+      })
       .join('');
     if (this.dom.leaderboardList) this.dom.leaderboardList.innerHTML = html;
     if (this.dom.titleLeaderboard) this.dom.titleLeaderboard.innerHTML = html;

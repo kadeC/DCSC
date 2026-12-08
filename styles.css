@@ -472,11 +472,46 @@ body {
   border-left: 1px solid #1f2d3e;
 }
 
+.lb-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .side-heading {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--amber);
+}
+
+.lb-status {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid #223246;
+  background: #0a1018;
+  color: var(--text-dim);
+}
+
+.lb-status.global {
+  color: var(--emerald);
+  border-color: rgba(34, 229, 139, 0.4);
+  background: rgba(34, 229, 139, 0.1);
+}
+
+.lb-status.syncing {
+  color: var(--cyan);
+  border-color: rgba(46, 230, 214, 0.35);
+}
+
+.lb-status.local {
+  color: var(--amber);
+  border-color: rgba(245, 165, 36, 0.35);
+  background: rgba(245, 165, 36, 0.08);
 }
 
 .leaderboard {
@@ -486,11 +521,14 @@ body {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  max-height: 185px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .lb-row {
   display: grid;
-  grid-template-columns: 28px 46px 1fr auto;
+  grid-template-columns: 28px 54px 1fr auto;
   align-items: center;
   gap: 6px;
   padding: 5px 8px;
@@ -501,6 +539,11 @@ body {
   font-size: 11.5px;
 }
 
+.lb-row-you {
+  border-color: var(--cyan);
+  background: rgba(46, 230, 214, 0.1);
+}
+
 .lb-rank {
   color: var(--text-dim);
 }
@@ -508,6 +551,13 @@ body {
 .lb-handle {
   font-weight: 800;
   color: var(--cyan);
+  white-space: nowrap;
+}
+
+.lb-god {
+  color: #ffd166;
+  margin-left: 2px;
+  font-size: 10px;
 }
 
 .lb-sector {

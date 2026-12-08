@@ -1,6 +1,6 @@
 // DCSC // UPTIME 1337 — Offline-first PWA Service Worker
 
-const CACHE_NAME = 'dcsc-uptime1337-v3';
+const CACHE_NAME = 'dcsc-uptime1337-v4';
 const CORE_ASSETS = [
   '/',
   '/index.html',
@@ -45,6 +45,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
 
   // Network-first for HTML navigations (gets fresh updates online, falls back offline cleanly)
   if (event.request.mode === 'navigate') {

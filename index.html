@@ -108,7 +108,10 @@
             </div>
 
             <aside class="title-side">
-              <div class="side-heading mono">TOP SRE ON-CALL</div>
+              <div class="lb-head-row">
+                <div class="side-heading mono">TOP SRE ON-CALL</div>
+                <span id="title-lb-status" class="lb-status mono syncing">SYNC...</span>
+              </div>
               <ol id="title-leaderboard" class="leaderboard"></ol>
               <div class="legend-mini">
                 <div><span class="dot dot-cyan"></span><strong>PING</strong> Rapid Bolts</div>
@@ -188,12 +191,15 @@
             <label for="handle-input" class="mono">SIGN POST-MORTEM (3-CHAR HANDLE):</label>
             <div class="handle-row">
               <input id="handle-input" type="text" maxlength="3" placeholder="SRE" autocomplete="off" />
-              <button type="submit" class="secondary-btn">COMMIT LOG</button>
+              <button id="btn-commit-score" type="submit" class="secondary-btn">COMMIT LOG</button>
             </div>
           </form>
 
           <div class="go-lb-wrap">
-            <div class="side-heading mono">HALL OF UPTIME</div>
+            <div class="lb-head-row">
+              <div class="side-heading mono">HALL OF UPTIME</div>
+              <span id="go-lb-status" class="lb-status mono syncing">SYNC...</span>
+            </div>
             <ol id="leaderboard-list" class="leaderboard"></ol>
           </div>
 

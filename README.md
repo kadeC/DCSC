@@ -19,6 +19,7 @@
   - **SEC-05**: `QUANTUM OVERCLOCK // ENDLESS 1337` (Infinite rotating boss gauntlet)
 - **Konami-Code God Mode (`↑ ↑ ↓ ↓ ← → ← → B A`)**: Works on Title, Pause, or mid-run — grants `UID=0 GODMODE` (`100.000%` invulnerable SLA, all 4 weapon mods at `MK-III`, triple-speed `kill -9` dash, and floating pixel crown). Re-enter to toggle back off.
 - **Procedural Web Audio Synth**: 100% dependency-free chiptune bassline & weapon/datacenter SFX via Web Audio API (toggle mute with `M`).
+- **Cross-Device Persistent Global Leaderboard**: Backed by Cloudflare Workers + D1 (`GET/POST /api/leaderboard`) so high scores persist across phones, tablets, and desktops — with automatic `localStorage` caching and offline score sync queue when playing offline as a PWA.
 
 ## Controls
 | Action | Keys / Input |
