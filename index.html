@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DCSC // UPTIME 1337 — Data Center Side-Scroller</title>
+  <meta name="description" content="Sprint through melting cold aisles, unlock 1337 weapon mods, hot-swap 503 racks, and battle 4 datacenter bosses in DCSC // UPTIME 1337." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="cabinet" aria-label="DCSC Uptime 1337 Arcade Console">
+    <!-- Top IPMI Hardware HUD -->
+    <header class="hud-bar">
+      <div class="hud-group hud-sla">
+        <div class="hud-label-row">
+          <span class="hud-label">SLA UPTIME</span>
+          <span id="hud-sla-val" class="hud-value mono">99.999%</span>
+        </div>
+        <div class="bar-track" aria-hidden="true">
+          <div id="hud-sla-bar" class="bar-fill"></div>
+        </div>
+      </div>
+
+      <div class="hud-group hud-score-box">
+        <span class="hud-label">SCORE</span>
+        <div class="score-inline">
+          <span id="hud-score" class="hud-value mono">0</span>
+          <span id="hud-combo" class="combo-tag mono">x1.0</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-sector-box">
+        <span id="hud-sector" class="hud-label accent">SEC-01</span>
+        <span id="hud-dist" class="hud-value mono">0m / 1050m</span>
+      </div>
+
+      <div class="hud-group hud-dash">
+        <div class="hud-label-row">
+          <span id="hud-dash-label" class="hud-label mono">kill -9 [READY]</span>
+        </div>
+        <div class="bar-track bar-track-sm" aria-hidden="true">
+          <div id="hud-dash-bar" class="bar-fill bar-cyan"></div>
+        </div>
+      </div>
+
+      <!-- Weapon Mod Switcher -->
+      <div id="hud-mods" class="hud-mods" role="group" aria-label="Weapon Mods"></div>
+
+      <div id="hud-buffs" class="hud-buffs" aria-live="polite"></div>
+
+      <div class="hud-controls">
+        <button id="btn-mute" class="hw-btn" type="button" title="Toggle Audio (M)">SFX: ON</button>
+        <button id="btn-crt" class="hw-btn" type="button" title="Toggle CRT Scanlines (C)">CRT: ON</button>
+        <button id="btn-pause" class="hw-btn" type="button" title="Pause (P / Esc)">PAUSE</button>
+      </div>
+    </header>
+
+    <!-- Main 16:9 Side-Scroller Stage -->
+    <section class="stage-wrap">
+      <canvas id="game-canvas" width="960" height="540" aria-label="Data Center Side-Scroller Game Canvas"></canvas>
+
+      <!-- Title Overlay -->
+      <div id="modal-title" class="overlay">
+        <div class="panel panel-title">
+          <div class="panel-top-strip">
+            <span class="mono strip-tag">SSH ROOT@US-EAST-1 // FRI 16:59 UTC</span>
+            <span class="mono strip-status">SEV-1 ACTIVE</span>
+          </div>
+
+          <div class="title-grid">
+            <div class="title-main">
+              <h1 class="game-title">DCSC <span class="title-slash">//</span> UPTIME 1337</h1>
+              <p class="game-lead">
+                Someone ran <code>git push --force origin prod</code>. Grab weapon firmware mods,
+                hot-swap failing <code>503</code> racks, and battle 4 bosses — from
+                <strong>IT&apos;S ALWAYS DNS</strong> to <strong>THE CLOUD BILL</strong>.
+              </p>
+
+              <div class="controls-sheet">
+                <div class="ctrl-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd><span>Run</span></div>
+                <div class="ctrl-item"><kbd>W</kbd> / <kbd>Space</kbd><span>Jump &amp; 2× Static Jump</span></div>
+                <div class="ctrl-item"><kbd>S</kbd> / <kbd>↓</kbd><span>Slide under 480V Cables</span></div>
+                <div class="ctrl-item"><kbd>J</kbd> / <kbd>Click</kbd><span>Fire Active Weapon Mod</span></div>
+                <div class="ctrl-item"><kbd>1</kbd>-<kbd>4</kbd> / <kbd>Q</kbd><span>Switch Weapon Mods</span></div>
+                <div class="ctrl-item"><kbd>Shift</kbd> / <kbd>K</kbd><span><code>kill -9</code> Phase Dash</span></div>
+              </div>
+
+              <div class="cta-row">
+                <button id="btn-start" class="primary-btn" type="button">DEPLOY TO PROD [ENTER]</button>
+                <span class="konami-hint mono">// rumor: ↑↑↓↓←→←→BA</span>
+              </div>
+            </div>
+
+            <aside class="title-side">
+              <div class="side-heading mono">TOP SRE ON-CALL</div>
+              <ol id="title-leaderboard" class="leaderboard"></ol>
+              <div class="legend-mini">
+                <div><span class="dot dot-cyan"></span><strong>PING</strong> Rapid Bolts</div>
+                <div><span class="dot dot-green"></span><strong>SYN×3</strong> Spread Shot</div>
+                <div><span class="dot dot-amber"></span><strong>RAIL</strong> Piercing Beam</div>
+                <div><span class="dot dot-orange"></span><strong>BNC</strong> AoE Mortar</div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="modal-pause" class="overlay hidden">
+        <div class="panel panel-compact">
+          <div class="panel-top-strip">
+            <span class="mono strip-tag">SIGSTOP RECEIVED</span>
+            <span class="mono strip-status warn">PAUSED</span>
+          </div>
+          <h2 class="modal-heading">RUN SUSPENDED</h2>
+          <p class="modal-copy">PagerDuty is snoozed. Take a sip of Club-Mate.</p>
+          <div class="cta-row">
+            <button id="btn-resume" class="primary-btn" type="button">RESUME [P]</button>
+            <button id="btn-restart-pause" class="secondary-btn" type="button">HARD REBOOT</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over / SEV-1 Post-Mortem Overlay -->
+      <div id="modal-gameover" class="overlay hidden">
+        <div class="panel panel-gameover">
+          <div class="panel-top-strip">
+            <span class="mono strip-tag">EXIT CODE 137 // OOM KILLED</span>
+            <span class="mono strip-status crit">SLA BREACHED</span>
+          </div>
+          <h2 class="modal-heading">SEV-1 OUTAGE POST-MORTEM</h2>
+
+          <div class="stats-strip">
+            <div class="stat-cell">
+              <span class="stat-k">FINAL SCORE</span>
+              <span id="go-score" class="stat-v mono">0</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-k">CORRIDOR</span>
+              <span id="go-dist" class="stat-v mono">0m</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-k">RACKS FIXED</span>
+              <span id="go-racks" class="stat-v mono">0</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-k">SECTOR</span>
+              <span id="go-sector" class="stat-v mono">SEC-01</span>
+            </div>
+          </div>
+
+          <form id="handle-form" class="handle-form">
+            <label for="handle-input" class="mono">SIGN POST-MORTEM (3-CHAR HANDLE):</label>
+            <div class="handle-row">
+              <input id="handle-input" type="text" maxlength="3" placeholder="SRE" autocomplete="off" />
+              <button type="submit" class="secondary-btn">COMMIT LOG</button>
+            </div>
+          </form>
+
+          <div class="go-lb-wrap">
+            <div class="side-heading mono">HALL OF UPTIME</div>
+            <ol id="leaderboard-list" class="leaderboard"></ol>
+          </div>
+
+          <div class="cta-row">
+            <button id="btn-restart-over" class="primary-btn" type="button">ROLLBACK &amp; REDEPLOY</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Live Syslog Ticker -->
+    <footer class="syslog-bar" aria-live="polite">
+      <span class="syslog-prompt mono">tail -f /var/log/dcsc.log</span>
+      <span id="syslog-text" class="syslog-msg mono">Booting rack telemetry...</span>
+    </footer>
+
+    <!-- Touch Controls (Mobile / Tablet) -->
+    <div class="touch-bar" aria-label="Touch Controls">
+      <div class="touch-cluster">
+        <button id="touch-left" class="touch-btn" type="button">◀</button>
+        <button id="touch-slide" class="touch-btn" type="button">▼</button>
+        <button id="touch-right" class="touch-btn" type="button">▶</button>
+      </div>
+      <div class="touch-cluster">
+        <button id="touch-mod" class="touch-btn" type="button">MOD</button>
+        <button id="touch-dash" class="touch-btn touch-accent" type="button">KILL-9</button>
+        <button id="touch-fire" class="touch-btn touch-amber" type="button">FIRE</button>
+        <button id="touch-jump" class="touch-btn touch-cyan" type="button">JUMP</button>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="js/game.js"></script>
+</body>
+</html>
