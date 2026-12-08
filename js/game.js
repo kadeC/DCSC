@@ -82,6 +82,11 @@ export class Game {
     this.godModeEnabled = false;
     this.konamiProgress = 0;
 
+    // Mobile PWA & touch ergonomics state
+    this.autoFire = false;
+    this.deferredInstallPrompt = null;
+    this.dpadPointerId = null;
+
     this.player = new Player(120, GROUND_Y - 46);
     this.enemies = [];
     this.projectiles = [];
@@ -103,6 +108,7 @@ export class Game {
 
     this.highScores = this.loadHighScores();
     this.cacheDom();
+    this.initPwaAndTouch();
     this.bindEvents();
     this.renderLeaderboard();
     this.logSys('INFO  boot: DCSC // UPTIME 1337 kernel initialized — press START');
@@ -116,6 +122,59 @@ export class Game {
     this.canvas.width = GAME_WIDTH * dpr;
     this.canvas.height = GAME_HEIGHT * dpr;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  haptic(ms = 10) {
+    if (navigator.vibrate) {
+      try { navigator.vibrate(ms); } catch {}
+    }
+  }
+
+  initPwaAndTouch() {
+    // Enable touch controls deck on touch-capable devices (or ?touch=1 preview)
+    const params = new URLSearchParams(location.search);
+    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || params.get('touch') === '1';
+    if (isTouch) {
+      document.body.classList.add('touch-mode');
+    }
+    window.addEventListener('touchstart', () => {
+      document.body.classList.add('touch-mode');
+    }, { once: true, passive: true });
+
+    // Register Service Worker for offline standalone PWA play
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: fullscreen)').matches ||
+      window.navigator.standalone === true;
+
+    const ua = navigator.userAgent || '';
+    const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+    // Show iOS Add-to-Home-Screen install button if on iOS Safari and not yet installed
+    if (isIos && !isStandalone && this.dom.btnInstall) {
+      this.dom.btnInstall.classList.remove('hidden');
+      this.dom.btnInstall.textContent = 'ADD TO HOME SCREEN';
+    }
+
+    // Android / Chromium native install prompt
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this.deferredInstallPrompt = e;
+      if (!isStandalone && this.dom.btnInstall) {
+        this.dom.btnInstall.classList.remove('hidden');
+        this.dom.btnInstall.textContent = 'INSTALL APP';
+      }
+    });
+
+    window.addEventListener('appinstalled', () => {
+      this.deferredInstallPrompt = null;
+      if (this.dom.btnInstall) this.dom.btnInstall.classList.add('hidden');
+      this.logSys('OK    pwa: UPTIME 1337 installed to home screen!');
+    });
   }
 
   cacheDom() {
@@ -134,13 +193,17 @@ export class Game {
       titleModal: document.getElementById('modal-title'),
       pauseModal: document.getElementById('modal-pause'),
       gameoverModal: document.getElementById('modal-gameover'),
+      iosModal: document.getElementById('modal-install-ios'),
       btnStart: document.getElementById('btn-start'),
+      btnInstall: document.getElementById('btn-install'),
+      btnCloseIos: document.getElementById('btn-close-ios'),
       btnResume: document.getElementById('btn-resume'),
       btnRestartPause: document.getElementById('btn-restart-pause'),
       btnRestartOver: document.getElementById('btn-restart-over'),
       btnMute: document.getElementById('btn-mute'),
       btnCrt: document.getElementById('btn-crt'),
       btnPause: document.getElementById('btn-pause'),
+      touchAuto: document.getElementById('touch-auto'),
       goScore: document.getElementById('go-score'),
       goDist: document.getElementById('go-dist'),
       goRacks: document.getElementById('go-racks'),
@@ -335,6 +398,22 @@ export class Game {
     });
 
     this.dom.btnStart.addEventListener('click', () => this.startNewRun());
+    if (this.dom.btnInstall) {
+      this.dom.btnInstall.addEventListener('click', async () => {
+        if (this.deferredInstallPrompt) {
+          this.deferredInstallPrompt.prompt();
+          await this.deferredInstallPrompt.userChoice.catch(() => {});
+          this.deferredInstallPrompt = null;
+        } else if (this.dom.iosModal) {
+          this.dom.iosModal.classList.remove('hidden');
+        }
+      });
+    }
+    if (this.dom.btnCloseIos && this.dom.iosModal) {
+      this.dom.btnCloseIos.addEventListener('click', () => {
+        this.dom.iosModal.classList.add('hidden');
+      });
+    }
     this.dom.btnResume.addEventListener('click', () => this.resumeGame());
     this.dom.btnRestartPause.addEventListener('click', () => this.startNewRun());
     this.dom.btnRestartOver.addEventListener('click', () => this.startNewRun());
@@ -354,27 +433,60 @@ export class Game {
       this.renderLeaderboard();
     });
 
-    this.bindTouchButton('touch-left', () => (this.input.left = true), () => (this.input.left = false));
-    this.bindTouchButton('touch-right', () => (this.input.right = true), () => (this.input.right = false));
-    this.bindTouchButton('touch-slide', () => (this.input.down = true), () => (this.input.down = false));
+    // Slide-across multi-touch D-Pad (Left / Slide / Right with seamless thumb roll!)
+    this.bindSlideDpad();
+
+    // Multi-touch Action Deck (supports simultaneous Jump + Fire + Dash + Move!)
     this.bindTouchButton(
       'touch-jump',
       () => {
+        this.haptic(10);
         if (this.state === 'PLAYING') {
           this.player.requestJump();
           this.input.up = true;
         }
+        // Feed mobile Konami (JUMP maps to 'up' early, or 'a' at final step)
+        this.checkKonamiInput(this.konamiProgress === 9 ? 'KeyA' : 'ArrowUp');
       },
       () => {
         this.input.up = false;
         this.player.cutJump();
       }
     );
-    this.bindTouchButton('touch-fire', () => (this.input.shoot = true), () => (this.input.shoot = false));
-    this.bindTouchButton('touch-mod', () => this.cycleWeapon(), () => {});
+    this.bindTouchButton(
+      'touch-fire',
+      () => {
+        this.input.shoot = true;
+        this.checkKonamiInput('KeyB');
+      },
+      () => {
+        this.input.shoot = false;
+      }
+    );
+    this.bindTouchButton(
+      'touch-auto',
+      () => {
+        this.autoFire = !this.autoFire;
+        this.haptic(8);
+        if (this.dom.touchAuto) {
+          this.dom.touchAuto.classList.toggle('auto-on', this.autoFire);
+          this.dom.touchAuto.textContent = this.autoFire ? 'AUTO✓' : 'AUTO';
+        }
+      },
+      () => {}
+    );
+    this.bindTouchButton(
+      'touch-mod',
+      () => {
+        this.haptic(8);
+        this.cycleWeapon();
+      },
+      () => {}
+    );
     this.bindTouchButton(
       'touch-dash',
       () => {
+        this.haptic(14);
         if (this.state === 'PLAYING') {
           const dir = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
           this.player.triggerDash(dir, this.sound, this.particles);
@@ -385,23 +497,89 @@ export class Game {
     );
   }
 
+  bindSlideDpad() {
+    const dpad = document.getElementById('touch-dpad');
+    const bLeft = document.getElementById('touch-left');
+    const bSlide = document.getElementById('touch-slide');
+    const bRight = document.getElementById('touch-right');
+    if (!dpad || !bLeft || !bSlide || !bRight) return;
+
+    let lastZone = null;
+    const applyZone = (clientX) => {
+      const rect = dpad.getBoundingClientRect();
+      const rel = (clientX - rect.left) / Math.max(1, rect.width);
+      const zone = rel < 0.36 ? 'left' : rel > 0.64 ? 'right' : 'down';
+
+      this.input.left = zone === 'left';
+      this.input.down = zone === 'down';
+      this.input.right = zone === 'right';
+
+      bLeft.classList.toggle('active', zone === 'left');
+      bSlide.classList.toggle('active', zone === 'down');
+      bRight.classList.toggle('active', zone === 'right');
+
+      if (zone !== lastZone) {
+        lastZone = zone;
+        this.haptic(6);
+        this.checkKonamiInput(zone === 'left' ? 'ArrowLeft' : zone === 'right' ? 'ArrowRight' : 'ArrowDown');
+      }
+    };
+
+    const clearDpad = () => {
+      this.dpadPointerId = null;
+      lastZone = null;
+      this.input.left = false;
+      this.input.down = false;
+      this.input.right = false;
+      bLeft.classList.remove('active');
+      bSlide.classList.remove('active');
+      bRight.classList.remove('active');
+    };
+
+    dpad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.sound.init();
+      this.dpadPointerId = e.pointerId;
+      try { dpad.setPointerCapture(e.pointerId); } catch {}
+      applyZone(e.clientX);
+    });
+    dpad.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== this.dpadPointerId) return;
+      e.preventDefault();
+      applyZone(e.clientX);
+    });
+    dpad.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== this.dpadPointerId) return;
+      e.preventDefault();
+      clearDpad();
+    });
+    dpad.addEventListener('pointercancel', (e) => {
+      if (e.pointerId !== this.dpadPointerId) return;
+      clearDpad();
+    });
+  }
+
   bindTouchButton(id, onDown, onUp) {
     const el = document.getElementById(id);
     if (!el) return;
+    let activePointer = null;
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.sound.init();
+      activePointer = e.pointerId;
+      try { el.setPointerCapture(e.pointerId); } catch {}
       el.classList.add('active');
       onDown();
     });
     const release = (e) => {
+      if (activePointer !== null && e.pointerId !== activePointer) return;
       e.preventDefault();
+      activePointer = null;
       el.classList.remove('active');
       onUp();
     };
     el.addEventListener('pointerup', release);
     el.addEventListener('pointercancel', release);
-    el.addEventListener('pointerleave', release);
   }
 
   updateMouseCoords(e) {
@@ -943,7 +1121,7 @@ export class Game {
       }
     }
 
-    if ((this.input.shoot || this.input.mouseDown) && this.player.fireCooldown <= 0) {
+    if ((this.input.shoot || this.input.mouseDown || this.autoFire) && this.player.fireCooldown <= 0) {
       this.firePlayerWeapon();
     }
 

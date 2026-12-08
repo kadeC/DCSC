@@ -1,4 +1,4 @@
-/* DCSC // UPTIME 1337 — Industrial Datacenter Hardware Aesthetic */
+/* DCSC // UPTIME 1337 — Industrial Datacenter Hardware Aesthetic + Mobile PWA Arcade Layout */
 
 :root {
   --bg-chassis: #070a0f;
@@ -21,6 +21,7 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
@@ -33,7 +34,10 @@ body {
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  overscroll-behavior: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .mono {
@@ -49,7 +53,11 @@ body {
   height: 100dvh;
   max-width: min(1140px, calc((100dvh - 102px) * 16 / 9));
   margin: 0 auto;
-  padding: 10px 14px;
+  padding:
+    max(10px, env(safe-area-inset-top))
+    max(14px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -67,6 +75,11 @@ body {
   border-radius: 6px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.hud-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .hud-group {
@@ -310,6 +323,7 @@ body {
   object-fit: contain;
   display: block;
   cursor: crosshair;
+  touch-action: none;
 }
 
 /* Modal Overlays */
@@ -319,19 +333,21 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
-  background: rgba(6, 10, 16, 0.78);
+  padding: 14px;
+  background: rgba(6, 10, 16, 0.8);
   backdrop-filter: blur(4px);
-  z-index: 10;
+  z-index: 20;
+  overflow-y: auto;
 }
 
 .panel {
   width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
   background: linear-gradient(180deg, #121b27 0%, #0b1119 100%);
   border: 1px solid var(--border-hi);
   border-radius: 8px;
   box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  overflow: hidden;
 }
 
 .panel-title {
@@ -384,7 +400,7 @@ body {
 
 .game-title {
   margin: 0 0 8px;
-  font-size: clamp(24px, 3.2vw, 34px);
+  font-size: clamp(22px, 3.2vw, 34px);
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text-main);
@@ -540,6 +556,28 @@ body {
   letter-spacing: 0.04em;
 }
 
+.ios-steps {
+  text-align: left;
+  margin: 12px 24px 18px;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #c7d6e8;
+}
+
+.ios-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #142130;
+  border: 1px solid var(--cyan);
+  color: var(--cyan);
+  font-weight: 700;
+}
+
 .modal-heading {
   margin: 18px 20px 6px;
   font-size: 22px;
@@ -627,6 +665,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 0 20px 20px;
 }
@@ -679,17 +718,24 @@ body {
   background: #213247;
 }
 
+.install-btn {
+  border-color: var(--emerald);
+  color: var(--emerald);
+  background: rgba(34, 229, 139, 0.1);
+}
+
 /* Bottom Syslog Ticker */
 .syslog-bar {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 7px 12px;
+  padding: 6px 12px;
   background: #0a0f17;
   border: 1px solid var(--border-steel);
   border-radius: 6px;
   overflow: hidden;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .syslog-prompt {
@@ -700,48 +746,142 @@ body {
 }
 
 .syslog-msg {
-  font-size: 11.5px;
+  font-size: 11px;
   color: #c2d4e8;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Mobile / Touch Controls */
+/* Mobile Handheld Arcade Gamepad Deck */
 .touch-bar {
   display: none;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 10px;
-  padding-top: 2px;
+  gap: 12px;
+  padding: 6px 4px 2px;
+  flex-shrink: 0;
+  touch-action: none;
 }
 
-.touch-cluster {
+body.touch-mode .touch-bar {
   display: flex;
-  gap: 8px;
+}
+
+.touch-dpad {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  background: rgba(12, 19, 29, 0.9);
+  border: 1px solid var(--border-steel);
+  border-radius: 10px;
+  touch-action: none;
+}
+
+.touch-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  touch-action: none;
+}
+
+.touch-row-top,
+.touch-row-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .touch-btn {
-  min-width: 52px;
-  height: 46px;
-  padding: 0 12px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   font-family: var(--font-mono);
-  font-size: 12px;
   font-weight: 800;
   color: var(--text-main);
-  background: #131e2c;
-  border: 1px solid var(--border-hi);
-  border-radius: 6px;
-  touch-action: manipulation;
+  background: linear-gradient(180deg, #182638 0%, #101925 100%);
+  border: 1.5px solid var(--border-hi);
+  border-radius: 8px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  touch-action: none;
+  cursor: pointer;
+  transition: transform 60ms ease, background 60ms ease;
+}
+
+.touch-dir {
+  width: 56px;
+  height: 58px;
+  font-size: 18px;
+}
+
+.touch-slide-btn {
+  width: 52px;
+  font-size: 14px;
+  gap: 2px;
+}
+
+.touch-sub {
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  color: var(--amber);
+}
+
+.touch-mini {
+  min-width: 56px;
+  height: 36px;
+  padding: 0 8px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.touch-primary {
+  min-width: 72px;
+  height: 56px;
+  padding: 0 14px;
+  font-size: 13px;
+  letter-spacing: 0.05em;
 }
 
 .touch-btn.active {
-  background: #263b54;
-  transform: scale(0.96);
+  background: #253b54;
+  transform: translateY(2px) scale(0.97);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
 }
 
-.touch-cyan { border-color: var(--cyan); color: var(--cyan); }
-.touch-amber { border-color: var(--amber); color: var(--amber); }
-.touch-accent { border-color: var(--emerald); color: var(--emerald); }
+.touch-btn.auto-on {
+  background: rgba(245, 165, 36, 0.26);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.touch-cyan {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+.touch-cyan.active {
+  background: rgba(46, 230, 214, 0.25);
+}
+
+.touch-amber {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.touch-amber.active {
+  background: rgba(245, 165, 36, 0.26);
+}
+
+.touch-accent {
+  border-color: var(--emerald);
+  color: var(--emerald);
+}
+
+.touch-accent.active {
+  background: rgba(34, 229, 139, 0.26);
+}
 
 @media (hover: none) and (pointer: coarse) {
   .touch-bar {
@@ -749,30 +889,247 @@ body {
   }
 }
 
-@media (max-width: 780px) {
+/* Portrait Phone & Tablet Layout */
+@media (max-width: 820px) {
   .cabinet {
-    padding: 6px 8px;
+    max-width: 100%;
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
     gap: 6px;
   }
+
+  .hud-bar {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    justify-content: space-between;
+    row-gap: 5px;
+    column-gap: 6px;
+    padding: 5px 8px;
+  }
+
+  .hud-sla {
+    min-width: 96px;
+    order: 1;
+  }
+
+  .hud-score-box {
+    order: 2;
+  }
+
+  .hud-sector-box {
+    order: 3;
+  }
+
+  .hud-controls {
+    order: 4;
+    margin-left: auto;
+    gap: 4px;
+  }
+
+  .hud-controls .hw-btn {
+    padding: 4px 6px;
+    font-size: 9.5px;
+  }
+
+  .hud-mods {
+    order: 5;
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .hud-mods .mod-slot {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 4px 3px;
+    font-size: 9.5px;
+  }
+
+  .hud-buffs {
+    order: 6;
+    margin-right: 0;
+    flex-wrap: wrap;
+  }
+
+  .hud-buffs:empty {
+    display: none;
+  }
+
+  .hud-dash,
+  .syslog-prompt {
+    display: none;
+  }
+
   .title-grid {
     grid-template-columns: 1fr;
-    gap: 14px;
+    gap: 12px;
     padding: 14px;
   }
+
   .title-side {
     padding-left: 0;
     padding-top: 12px;
     border-left: none;
     border-top: 1px solid #1f2d3e;
   }
+
   .controls-sheet {
-    grid-template-columns: 1fr;
-  }
-  .hud-dash,
-  .syslog-prompt {
     display: none;
   }
+
+  .game-lead {
+    margin-bottom: 12px;
+    font-size: 13px;
+  }
+
   .stats-strip {
     grid-template-columns: repeat(2, 1fr);
+    padding: 10px 14px;
+  }
+
+  .overlay {
+    padding: 8px;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 520px) {
+  #btn-crt {
+    display: none;
+  }
+
+  .hud-sla {
+    min-width: 88px;
+  }
+
+  .hud-label {
+    font-size: 8.5px;
+  }
+
+  .hud-value {
+    font-size: 11.5px;
+  }
+
+  .touch-dir {
+    width: 52px;
+    height: 54px;
+  }
+
+  .touch-slide-btn {
+    width: 48px;
+  }
+
+  .touch-primary {
+    min-width: 68px;
+    height: 54px;
+    padding: 0 10px;
+  }
+
+  .touch-mini {
+    min-width: 50px;
+    height: 34px;
+    padding: 0 6px;
+  }
+}
+
+/* Hide mobile touch deck while an overlay modal is open so CTAs are unobstructed */
+body:has(.overlay:not(.hidden)) .touch-bar {
+  display: none;
+}
+
+/* Portrait Handheld Mode: Keep 16:9 Stage Crisp Above Dedicated Arcade Deck */
+@media (max-width: 820px) and (orientation: portrait) {
+  .stage-wrap {
+    flex: 0 0 auto;
+    aspect-ratio: 16 / 9;
+    width: 100%;
+  }
+
+  .stage-wrap:has(.overlay:not(.hidden)) {
+    flex: 1 1 auto;
+    aspect-ratio: auto;
+  }
+
+  .touch-bar {
+    margin-top: auto;
+    padding: 10px 2px 6px;
+  }
+}
+
+/* Landscape Phone Mode: Full-Bleed Widescreen Stage + Translucent Floating Corner Controls */
+@media (max-height: 520px) and (orientation: landscape) {
+  .cabinet {
+    max-width: 100%;
+    padding:
+      max(4px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right))
+      max(4px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+    gap: 4px;
+  }
+
+  .hud-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 3px 8px;
+    gap: 6px;
+  }
+
+  .hud-sla,
+  .hud-score-box,
+  .hud-sector-box,
+  .hud-mods,
+  .hud-buffs,
+  .hud-controls {
+    order: 0;
+  }
+
+  .hud-mods {
+    width: auto;
+  }
+
+  .hud-mods .mod-slot {
+    flex: 0 0 auto;
+  }
+
+  .syslog-bar {
+    display: none;
+  }
+
+  .touch-bar {
+    position: fixed;
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    padding: 0;
+    pointer-events: none;
+    z-index: 15;
+  }
+
+  .touch-dpad,
+  .touch-actions {
+    pointer-events: auto;
+    opacity: 0.78;
+  }
+
+  .touch-dir {
+    width: 48px;
+    height: 48px;
+    font-size: 16px;
+  }
+
+  .touch-primary {
+    min-width: 64px;
+    height: 48px;
+    font-size: 12px;
+  }
+
+  .touch-mini {
+    min-width: 50px;
+    height: 32px;
+    font-size: 9.5px;
   }
 }

@@ -33,6 +33,11 @@
 | Konami God Mode (`UID=0`) | `↑ ↑ ↓ ↓ ← → ← → B A` |
 | Pause / Mute / CRT Scanlines | `P` (or `Esc`) / `M` / `C` |
 
+## Mobile & Home-Screen App (PWA)
+- **Install on iOS**: Open `https://uptime1337.kaderade.com` in Safari → tap **Share** (`⎋`) → **Add to Home Screen** (launches fullscreen offline with custom `1337` app icon).
+- **Install on Android**: Open in Chrome → tap **INSTALL APP** (or browser menu → **Install app**).
+- **Handheld Touch Gamepad**: Slide-across multi-touch D-pad (`◀` / `▼ SLIDE` / `▶`), `AUTO` fire toggle, `MOD` switcher, `KILL-9` dash/hot-swap, haptic feedback, and automatic Portrait handheld deck + Landscape floating translucent controls.
+
 ## Run Locally
 Zero dependencies or build steps required — serve the directory with any static HTTP server:
 

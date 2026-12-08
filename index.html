@@ -2,9 +2,21 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>DCSC // UPTIME 1337 — Data Center Side-Scroller</title>
   <meta name="description" content="Sprint through melting cold aisles, unlock 1337 weapon mods, hot-swap 503 racks, and battle 4 datacenter bosses in DCSC // UPTIME 1337." />
+
+  <!-- PWA & Mobile Home-Screen App Metadata (iOS + Android) -->
+  <meta name="theme-color" content="#070a0f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="UPTIME 1337" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
@@ -90,6 +102,7 @@
 
               <div class="cta-row">
                 <button id="btn-start" class="primary-btn" type="button">DEPLOY TO PROD [ENTER]</button>
+                <button id="btn-install" class="secondary-btn install-btn hidden" type="button">INSTALL APP</button>
                 <span class="konami-hint mono">// rumor: ↑↑↓↓←→←→BA</span>
               </div>
             </div>
@@ -104,6 +117,25 @@
                 <div><span class="dot dot-orange"></span><strong>BNC</strong> AoE Mortar</div>
               </div>
             </aside>
+          </div>
+        </div>
+      </div>
+
+      <!-- iOS / Mobile Add-to-Home-Screen Guide Overlay -->
+      <div id="modal-install-ios" class="overlay hidden">
+        <div class="panel panel-compact">
+          <div class="panel-top-strip">
+            <span class="mono strip-tag">PWA INSTALL // OFFLINE READY</span>
+            <span class="mono strip-status">HOME SCREEN</span>
+          </div>
+          <h2 class="modal-heading">INSTALL UPTIME 1337</h2>
+          <ol class="ios-steps">
+            <li>Tap the <strong>Share</strong> button <span class="ios-badge mono">⎋</span> in Safari&apos;s toolbar.</li>
+            <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+            <li>Tap <strong>Add</strong> — launch fullscreen anytime, even offline!</li>
+          </ol>
+          <div class="cta-row">
+            <button id="btn-close-ios" class="primary-btn" type="button">GOT IT</button>
           </div>
         </div>
       </div>
@@ -178,18 +210,24 @@
       <span id="syslog-text" class="syslog-msg mono">Booting rack telemetry...</span>
     </footer>
 
-    <!-- Touch Controls (Mobile / Tablet) -->
-    <div class="touch-bar" aria-label="Touch Controls">
-      <div class="touch-cluster">
-        <button id="touch-left" class="touch-btn" type="button">◀</button>
-        <button id="touch-slide" class="touch-btn" type="button">▼</button>
-        <button id="touch-right" class="touch-btn" type="button">▶</button>
+    <!-- Mobile Handheld Arcade Gamepad Deck (Portrait Dedicated Deck / Landscape Floating Overlay) -->
+    <div class="touch-bar" aria-label="Touch Arcade Controls">
+      <div id="touch-dpad" class="touch-dpad" aria-label="Directional Pad">
+        <button id="touch-left" class="touch-btn touch-dir" type="button" aria-label="Move Left">◀</button>
+        <button id="touch-slide" class="touch-btn touch-dir touch-slide-btn" type="button" aria-label="Slide / Duck">▼<span class="touch-sub">SLIDE</span></button>
+        <button id="touch-right" class="touch-btn touch-dir" type="button" aria-label="Move Right">▶</button>
       </div>
-      <div class="touch-cluster">
-        <button id="touch-mod" class="touch-btn" type="button">MOD</button>
-        <button id="touch-dash" class="touch-btn touch-accent" type="button">KILL-9</button>
-        <button id="touch-fire" class="touch-btn touch-amber" type="button">FIRE</button>
-        <button id="touch-jump" class="touch-btn touch-cyan" type="button">JUMP</button>
+
+      <div class="touch-actions">
+        <div class="touch-row-top">
+          <button id="touch-auto" class="touch-btn touch-mini" type="button" aria-label="Toggle Auto-Fire">AUTO</button>
+          <button id="touch-mod" class="touch-btn touch-mini" type="button" aria-label="Switch Weapon Mod">MOD</button>
+          <button id="touch-dash" class="touch-btn touch-mini touch-accent" type="button" aria-label="Kill -9 Dash and Hot-Swap">KILL-9</button>
+        </div>
+        <div class="touch-row-main">
+          <button id="touch-fire" class="touch-btn touch-primary touch-amber" type="button" aria-label="Fire Weapon">FIRE</button>
+          <button id="touch-jump" class="touch-btn touch-primary touch-cyan" type="button" aria-label="Jump">JUMP</button>
+        </div>
       </div>
     </div>
   </main>
