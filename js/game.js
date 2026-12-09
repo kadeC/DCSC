@@ -21,7 +21,7 @@ const PENDING_SCORES_KEY = 'dcsc_uptime_1337_pending_v1';
 const HANDLE_KEY = 'dcsc_uptime_1337_handle_v1';
 const API_LEADERBOARD = '/api/leaderboard';
 const KONAMI_SEQ = ['up', 'up', 'down', 'down', 'left', 'right', 'left', 'right', 'b', 'a'];
-const ENDLESS_BOSS_ROTATION = ['dns', 'lvv', 'kernel', 'bgp', 'cloudbill'];
+const LOOP_BOSS_COUNT = 5;
 
 function escapeHtml(str) {
   return String(str)
@@ -80,18 +80,23 @@ export class Game {
     this.racksFixed = 0;
     this.enemiesKilled = 0;
     this.sectorIndex = 0;
-    this.endlessBossCursor = 0;
-    this.nextEndlessBossDist = 6800;
+    this.loopCount = 1;
+    this.nextBossDist = SECTORS[0].bossDist;
 
     this.shakeTimer = 0;
     this.shakeIntensity = 0;
     this.bossIntroTimer = 0;
+    this.loopBannerTimer = 0;
     this.godBannerTimer = 0;
     this.ambientLogTimer = 9;
 
     // Konami Code God Mode state (persists if entered on Title Screen!)
     this.godModeEnabled = false;
     this.konamiProgress = 0;
+
+    // Secret pause-menu cheat state (disabled by default, no UI hints)
+    this.otterModeEnabled = false;
+    this.otterCodeBuffer = '';
 
     // Mobile PWA & touch ergonomics state
     this.autoFire = false;
@@ -294,6 +299,36 @@ export class Game {
     this.updateHud();
   }
 
+  checkOtterPauseCode(key) {
+    if (this.state !== 'PAUSED' || !key || key.length !== 1) return false;
+    const ch = key.toLowerCase();
+    if (!/[a-z]/.test(ch)) {
+      this.otterCodeBuffer = '';
+      return false;
+    }
+    this.otterCodeBuffer = (this.otterCodeBuffer + ch).slice(-5);
+    if (this.otterCodeBuffer === 'otter') {
+      this.otterCodeBuffer = '';
+      this.toggleOtterMode();
+      return true;
+    }
+    return false;
+  }
+
+  toggleOtterMode() {
+    this.sound.init();
+    this.otterModeEnabled = !this.otterModeEnabled;
+    if (this.otterModeEnabled) {
+      this.sound.sfxOtterChomp();
+      this.spawnFloatingText(this.player.centerX, this.player.y - 20, 'OTTER PROTOCOL ON!', COLORS.amber, 14);
+      this.logSys('WARN  wildlife: OTTER PROTOCOL ENABLED — watch your fiber cords!');
+    } else {
+      this.sound.sfxPickup(false);
+      this.spawnFloatingText(this.player.centerX, this.player.y - 16, 'OTTER PROTOCOL OFF', COLORS.cyan, 13);
+      this.logSys('INFO  wildlife: OTTER PROTOCOL disabled — cooling pond secured');
+    }
+  }
+
   selectWeapon(modId) {
     if (!this.player.modLevels[modId]) return false;
     if (this.player.activeWeapon === modId) return true;
@@ -335,15 +370,23 @@ export class Game {
       // Always check Konami Code first (works on Title, Pause, and Gameplay!)
       this.checkKonamiInput(code);
 
+      // Secret pause-menu word code (only active while paused)
+      if (this.state === 'PAUSED' && this.checkOtterPauseCode(e.key)) {
+        return;
+      }
+
       if (code === 'KeyM') {
+        this.otterCodeBuffer = '';
         this.toggleMute();
         return;
       }
       if (code === 'KeyC') {
+        this.otterCodeBuffer = '';
         this.toggleCrt();
         return;
       }
       if (code === 'KeyP' || code === 'Escape') {
+        this.otterCodeBuffer = '';
         if (this.state === 'PLAYING') this.pauseGame();
         else if (this.state === 'PAUSED') this.resumeGame();
         return;
@@ -645,7 +688,16 @@ export class Game {
   }
 
   get currentSector() {
-    return SECTORS[Math.min(this.sectorIndex, SECTORS.length - 1)];
+    return SECTORS[Math.min(this.sectorIndex, LOOP_BOSS_COUNT - 1)];
+  }
+
+  get difficultyTier() {
+    return Math.max(0, this.loopCount - 1);
+  }
+
+  get leaderboardSectorCode() {
+    const sec = this.currentSector;
+    return this.loopCount > 1 ? `L${Math.min(99, this.loopCount)}-S${sec.id}` : sec.code;
   }
 
   startNewRun() {
@@ -659,10 +711,11 @@ export class Game {
     this.racksFixed = 0;
     this.enemiesKilled = 0;
     this.sectorIndex = 0;
-    this.endlessBossCursor = 0;
-    this.nextEndlessBossDist = 6800;
+    this.loopCount = 1;
+    this.nextBossDist = SECTORS[0].bossDist;
     this.shakeTimer = 0;
     this.bossIntroTimer = 0;
+    this.loopBannerTimer = 0;
     this.hitStop = 0;
 
     this.player = new Player(120, GROUND_Y - 46);
@@ -706,12 +759,14 @@ export class Game {
 
   pauseGame() {
     this.state = 'PAUSED';
+    this.otterCodeBuffer = '';
     this.sound.stopMusic();
     this.dom.pauseModal.classList.remove('hidden');
   }
 
   resumeGame() {
     this.state = 'PLAYING';
+    this.otterCodeBuffer = '';
     this.lastFrame = performance.now();
     this.dom.pauseModal.classList.add('hidden');
     this.sound.startMusic(Boolean(this.boss));
@@ -727,7 +782,7 @@ export class Game {
     this.dom.goScore.textContent = this.score.toLocaleString();
     this.dom.goDist.textContent = `${Math.floor(this.distance)}m`;
     this.dom.goRacks.textContent = String(this.racksFixed);
-    this.dom.goSector.textContent = this.currentSector.code;
+    this.dom.goSector.textContent = this.leaderboardSectorCode;
     let savedHandle = '';
     try { savedHandle = localStorage.getItem(HANDLE_KEY) || ''; } catch {}
     this.dom.handleInput.value = savedHandle;
@@ -964,7 +1019,8 @@ export class Game {
   }
 
   damagePlayer(amount, sourceText = 'SEGFAULT!') {
-    const res = this.player.damage(amount);
+    const scaledAmount = Math.round(amount * (1 + Math.min(0.5, this.difficultyTier * 0.12)));
+    const res = this.player.damage(scaledAmount);
     if (res === 'god') {
       // Cheeky UID=0 block feedback without taking any damage!
       if (Math.random() < 0.25) {
@@ -1051,21 +1107,14 @@ export class Game {
 
   spawnBossForCurrentSector() {
     const sec = this.currentSector;
-    let bossType = sec.bossType;
-    if (sec.id === 6) {
-      bossType = ENDLESS_BOSS_ROTATION[this.endlessBossCursor % ENDLESS_BOSS_ROTATION.length];
-      this.endlessBossCursor++;
-    }
+    const bossType = sec.bossType;
     this.level.prepareBossArena(this.cameraX);
-    this.boss = new Boss(bossType, this.cameraX);
-    if (sec.id === 6) {
-      this.boss.maxHp = Math.round(this.boss.maxHp * 1.3);
-      this.boss.hp = this.boss.maxHp;
-    }
+    this.boss = new Boss(bossType, this.cameraX, this.difficultyTier);
     this.bossIntroTimer = 2.6;
     this.sound.sfxBossAlarm();
     this.sound.startMusic(true);
-    this.logSys(SYSLOG_QUIPS.bossSpawn[bossType]);
+    const loopTag = this.loopCount > 1 ? ` [LOOP ${this.loopCount}]` : '';
+    this.logSys(`${SYSLOG_QUIPS.bossSpawn[bossType]}${loopTag}`);
   }
 
   handleBossDefeated() {
@@ -1076,7 +1125,8 @@ export class Game {
     this.spawnExplosion(b.x + b.w * 0.5, b.y + b.h * 0.5, COLORS.amber, 40);
     this.spawnExplosion(b.x + b.w * 0.5, b.y + b.h * 0.5, COLORS.cyan, 30);
 
-    const pts = this.addScore(31337);
+    const bossBonus = Math.round(31337 * (1 + this.difficultyTier * 0.5));
+    const pts = this.addScore(bossBonus);
     this.spawnFloatingText(b.x + b.w * 0.5, b.y + 20, `PATCHED! +${pts}`, COLORS.emerald, 18);
     this.logSys(SYSLOG_QUIPS.bossDefeat[b.type]);
 
@@ -1086,17 +1136,34 @@ export class Game {
 
     this.boss = null;
     this.level.resumeAfterBoss(this.cameraX + GAME_WIDTH);
-    if (this.sectorIndex < SECTORS.length - 1) {
+
+    if (this.sectorIndex < LOOP_BOSS_COUNT - 1) {
       this.sectorIndex++;
+      const nextSec = this.currentSector;
+      const loopSpan = Math.max(850, 1100 - this.difficultyTier * 45);
+      this.nextBossDist = this.loopCount === 1
+        ? Math.max(this.distance + 450, nextSec.bossDist)
+        : this.distance + loopSpan;
+      const label = this.loopCount > 1 ? `ENTERING ${nextSec.code} [L${this.loopCount}]` : `ENTERING ${nextSec.code}`;
+      this.spawnFloatingText(this.player.centerX, this.player.y - 26, label, nextSec.accent, 15);
+    } else {
+      // Passed all 5 bosses! Restart the boss roster from SEC-01 at progressively harder difficulty.
+      this.loopCount++;
+      this.sectorIndex = 0;
+      const loopSpan = Math.max(850, 1100 - this.difficultyTier * 45);
+      this.nextBossDist = this.distance + loopSpan;
+      this.loopBannerTimer = 3.4;
+      this.sound.sfxModUnlock();
       this.spawnFloatingText(
         this.player.centerX,
-        this.player.y - 26,
-        `ENTERING ${this.currentSector.code}`,
-        this.currentSector.accent,
-        15
+        this.player.y - 30,
+        `LOOP ${this.loopCount} // OVERCLOCKED!`,
+        COLORS.gold,
+        17
       );
-    } else {
-      this.nextEndlessBossDist = this.distance + 1250;
+      this.logSys(
+        `CRIT  overclock: ALL 5 BOSSES CLEARED! Restarting gauntlet at LOOP ${this.loopCount} — enemies & bosses escalated!`
+      );
     }
     this.sound.startMusic(false);
   }
@@ -1106,6 +1173,9 @@ export class Game {
 
     if (this.godBannerTimer > 0) {
       this.godBannerTimer = Math.max(0, this.godBannerTimer - dt);
+    }
+    if (this.loopBannerTimer > 0) {
+      this.loopBannerTimer = Math.max(0, this.loopBannerTimer - dt);
     }
 
     if (this.state === 'TITLE') {
@@ -1137,7 +1207,8 @@ export class Game {
 
     const sec = this.currentSector;
     if (!this.boss) {
-      let scroll = sec.scrollSpeed;
+      const loopSpeedMult = 1 + Math.min(0.45, this.difficultyTier * 0.12);
+      let scroll = sec.scrollSpeed * loopSpeedMult;
       const leadX = this.cameraX + GAME_WIDTH * 0.46;
       if (this.player.x > leadX) {
         scroll += (this.player.x - leadX) * 2.6;
@@ -1145,14 +1216,15 @@ export class Game {
       this.cameraX += scroll * dt;
       this.distance = this.cameraX / 12;
 
-      if (sec.id < 6 && this.distance >= sec.bossDist) {
-        this.spawnBossForCurrentSector();
-      } else if (sec.id === 6 && this.distance >= this.nextEndlessBossDist) {
+      if (this.distance >= this.nextBossDist) {
         this.spawnBossForCurrentSector();
       }
     }
 
-    this.level.update(this.cameraX, sec.id, this.enemies, this.pickups);
+    this.level.update(this.cameraX, sec.id, this.enemies, this.pickups, {
+      tier: this.difficultyTier,
+      otterEnabled: this.otterModeEnabled,
+    });
 
     this.player.update(
       dt,
@@ -1326,7 +1398,9 @@ export class Game {
     }
 
     if (this.boss && !this.boss.dead) {
-      this.boss.update(dt, this.player, this.projectiles, this.enemies, this.particles, this.sound);
+      this.boss.update(dt, this.player, this.projectiles, this.enemies, this.particles, this.sound, {
+        otterEnabled: this.otterModeEnabled,
+      });
       if (overlaps(this.player, this.boss, 8)) {
         this.damagePlayer(22, this.boss.type === 'lvv' ? 'UNBADGED VENDOR!' : 'KERNEL PANIC!');
       }
@@ -1417,8 +1491,8 @@ export class Game {
     this.spawnFloatingText(e.x + e.w * 0.5, e.y - 6, tagMap[e.type] || `+${pts}`, popColor, 12);
 
     if (e.type === 'fork' && dmg < 3) {
-      this.enemies.push(new Enemy('miniFork', e.x - 8, e.y, { vx: -135, vy: -310 }));
-      this.enemies.push(new Enemy('miniFork', e.x + 10, e.y, { vx: 75, vy: -330 }));
+      this.enemies.push(new Enemy('miniFork', e.x - 8, e.y, { vx: -135, vy: -310, tier: this.difficultyTier }));
+      this.enemies.push(new Enemy('miniFork', e.x + 10, e.y, { vx: 75, vy: -330, tier: this.difficultyTier }));
     }
 
     if (e.type === 'otter' || Math.random() < 0.42) {
@@ -1452,9 +1526,8 @@ export class Game {
     this.dom.comboVal.textContent = `x${this.combo.toFixed(1)}`;
     this.dom.comboVal.classList.toggle('hot', this.combo >= 3);
 
-    this.dom.sectorVal.textContent = sec.code;
-    const goalTxt = sec.id < 6 ? ` / ${sec.bossDist}m` : ' ∞';
-    this.dom.distVal.textContent = `${Math.floor(this.distance)}m${goalTxt}`;
+    this.dom.sectorVal.textContent = this.loopCount > 1 ? `${sec.code} [L${this.loopCount}]` : sec.code;
+    this.dom.distVal.textContent = `${Math.floor(this.distance)}m / ${Math.floor(this.nextBossDist)}m`;
 
     const dashReady = p.dashCooldown <= 0;
     const dashPct = dashReady ? 100 : Math.round((1 - p.dashCooldown / PHYSICS.DASH_COOLDOWN) * 100);
@@ -1473,6 +1546,7 @@ export class Game {
     }
 
     const buffs = [];
+    if (this.loopCount > 1) buffs.push(`<span class="buff buff-loop">LOOP ${this.loopCount}</span>`);
     if (p.godMode) buffs.push('<span class="buff buff-god">UID=0 GOD</span>');
     if (p.hasShield) buffs.push('<span class="buff buff-fw">FIREWALL</span>');
     if (p.coffeeTimer > 0) buffs.push(`<span class="buff buff-mate">MATE ${p.coffeeTimer.toFixed(1)}s</span>`);
@@ -1587,7 +1661,7 @@ export class Game {
     const payload = {
       handle,
       score: Math.floor(this.score),
-      sector: this.currentSector.code,
+      sector: this.leaderboardSectorCode,
       dist: Math.floor(this.distance),
       racks: this.racksFixed,
       godMode: this.godModeEnabled ? 1 : 0,
@@ -1671,6 +1745,8 @@ export class Game {
       shakeY,
       bossIntroTimer: this.bossIntroTimer,
       godBannerTimer: this.godBannerTimer,
+      loopCount: this.loopCount,
+      loopBannerTimer: this.loopBannerTimer,
     });
 
     requestAnimationFrame((t) => this.loop(t));

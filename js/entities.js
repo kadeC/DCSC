@@ -449,6 +449,8 @@ export class Enemy {
     this.fireTimer = 1.2 + Math.random() * 1.1;
     this.baseY = y;
 
+    this.tier = Math.max(0, extra.tier || 0);
+
     if (type === 'leak') {
       this.w = 38;
       this.h = 26;
@@ -502,6 +504,17 @@ export class Enemy {
       this.hopTimer = 0.6 + Math.random() * 0.9;
       this.tag = 'OTTER // SLOW';
     }
+
+    // Progressive NG+ loop escalation for regular enemies
+    if (this.tier > 0) {
+      const hpScale = 1 + this.tier * 0.35;
+      const spdScale = 1 + Math.min(0.55, this.tier * 0.14);
+      this.maxHp = Math.max(this.maxHp, Math.round(this.maxHp * hpScale));
+      this.hp = this.maxHp;
+      this.score = Math.round(this.score * hpScale);
+      this.vx *= spdScale;
+      this.fireTimer *= Math.max(0.52, 1 / (1 + this.tier * 0.18));
+    }
   }
 
   update(dt, player, projectiles, gaps) {
@@ -515,14 +528,15 @@ export class Enemy {
       this.y = GROUND_Y - this.h;
     } else if (this.type === 'drone') {
       this.x += this.vx * dt;
-      this.y = this.baseY + Math.sin(this.timer * 3.6) * 26;
+      this.y = this.baseY + Math.sin(this.timer * (3.6 + this.tier * 0.45)) * 26;
       this.fireTimer -= dt;
-      if (this.fireTimer <= 0 && this.x - player.x < 560 && this.x > player.x - 40) {
-        this.fireTimer = 1.9 + Math.random() * 0.7;
+      if (this.fireTimer <= 0 && this.x - player.x < 580 && this.x > player.x - 40) {
+        const cadence = Math.max(0.5, 1 / (1 + this.tier * 0.18));
+        this.fireTimer = (1.9 + Math.random() * 0.7) * cadence;
         const dx = player.centerX - (this.x + this.w * 0.5);
         const dy = player.centerY - (this.y + this.h * 0.5);
         const len = Math.hypot(dx, dy) || 1;
-        const spd = 285;
+        const spd = 285 * (1 + Math.min(0.45, this.tier * 0.12));
         projectiles.push(new Projectile(
           this.x + 4,
           this.y + this.h * 0.5,
@@ -569,9 +583,10 @@ export class Enemy {
 }
 
 export class Boss {
-  constructor(type, arenaX) {
+  constructor(type, arenaX, tier = 0) {
     this.id = NEXT_ENTITY_ID++;
     this.type = type; // 'dns' | 'lvv' | 'kernel' | 'bgp' | 'cloudbill'
+    this.tier = Math.max(0, tier);
     this.arenaX = arenaX;
     this.x = arenaX + 860;
     this.targetX = arenaX + 740;
@@ -585,11 +600,11 @@ export class Boss {
     this.h = type === 'kernel' ? 170 : type === 'cloudbill' ? 148 : type === 'lvv' ? 144 : type === 'bgp' ? 116 : 132;
 
     const hpMap = { dns: 44, lvv: 58, kernel: 66, bgp: 78, cloudbill: 94 };
-    this.maxHp = hpMap[type] || 60;
+    this.maxHp = Math.round((hpMap[type] || 60) * (1 + this.tier * 0.45));
     this.hp = this.maxHp;
     this.phase = 1;
     this.timer = 0;
-    this.attackTimer = 1.5;
+    this.attackTimer = Math.max(0.72, 1.5 * Math.pow(0.88, this.tier));
     this.attackIndex = 0;
     this.hitFlash = 0;
     this.entered = false;
@@ -614,12 +629,19 @@ export class Boss {
       bgp: 'BGP HIJACKER // AS666',
       cloudbill: 'THE CLOUD BILL ($999K/MO)',
     };
-    this.name = names[type] || 'SEV-1 ANOMALY';
+    const baseName = names[type] || 'SEV-1 ANOMALY';
+    this.name = this.tier > 0 ? `${baseName} [L${this.tier + 1}]` : baseName;
   }
 
-  update(dt, player, projectiles, enemies, particles, sound) {
+  update(dt, player, projectiles, enemies, particles, sound, opts = {}) {
     this.timer += dt;
     if (this.hitFlash > 0) this.hitFlash -= dt;
+
+    const tier = this.tier;
+    const speedMult = 1 + Math.min(0.5, tier * 0.14);
+    const cadenceMult = Math.max(0.52, Math.pow(0.86, tier));
+    const warnMult = Math.max(0.62, Math.pow(0.90, tier));
+    const otterEnabled = Boolean(opts.otterEnabled);
 
     if (this.teleportTrail) {
       this.teleportTrail.alpha -= dt * 2.2;
@@ -678,24 +700,25 @@ export class Boss {
     const enraged = this.hp <= this.maxHp * 0.45;
     this.phase = enraged ? 2 : 1;
 
-    // Boss Movement Patterns
+    // Boss Movement Patterns (accelerated slightly on higher loops)
+    const moveBoost = 1 + Math.min(0.45, tier * 0.12);
     if (this.type === 'dns') {
-      this.y = 165 + Math.sin(this.timer * (enraged ? 2.5 : 1.7)) * 88;
-      this.x = this.targetX + Math.cos(this.timer * 1.1) * 38;
+      this.y = 165 + Math.sin(this.timer * (enraged ? 2.5 : 1.7) * moveBoost) * 88;
+      this.x = this.targetX + Math.cos(this.timer * 1.1 * moveBoost) * 38;
     } else if (this.type === 'lvv') {
       // Strides & hovers on rolling fiber-reel cart along the right aisle
-      this.y = 248 + Math.sin(this.timer * (enraged ? 2.6 : 1.7)) * 44;
-      this.x = this.targetX + Math.sin(this.timer * (enraged ? 1.8 : 1.15)) * 68;
+      this.y = 248 + Math.sin(this.timer * (enraged ? 2.6 : 1.7) * moveBoost) * 44;
+      this.x = this.targetX + Math.sin(this.timer * (enraged ? 1.8 : 1.15) * moveBoost) * 68;
     } else if (this.type === 'kernel') {
-      this.y = 225 + Math.sin(this.timer * (enraged ? 2.1 : 1.3)) * 55;
-      this.x = this.targetX + Math.sin(this.timer * 0.9) * 44;
+      this.y = 225 + Math.sin(this.timer * (enraged ? 2.1 : 1.3) * moveBoost) * 55;
+      this.x = this.targetX + Math.sin(this.timer * 0.9 * moveBoost) * 44;
     } else if (this.type === 'bgp') {
       // Smoothly hover around current teleport anchor
-      this.y += Math.sin(this.timer * 3.2) * 35 * dt;
+      this.y += Math.sin(this.timer * 3.2 * moveBoost) * 35 * moveBoost * dt;
       this.y = Math.max(96, Math.min(285, this.y));
     } else if (this.type === 'cloudbill') {
-      this.y = 148 + Math.sin(this.timer * (enraged ? 2.2 : 1.4)) * 64;
-      this.x = this.targetX + Math.sin(this.timer * 1.1) * 52;
+      this.y = 148 + Math.sin(this.timer * (enraged ? 2.2 : 1.4) * moveBoost) * 64;
+      this.x = this.targetX + Math.sin(this.timer * 1.1 * moveBoost) * 52;
     }
 
     if (this.beamWarning > 0) {
@@ -715,20 +738,21 @@ export class Boss {
     if (this.attackTimer > 0) return;
 
     this.attackIndex = (this.attackIndex + 1) % 3;
-    this.attackTimer = enraged ? 1.35 : 1.85;
+    this.attackTimer = (enraged ? 1.35 : 1.85) * cadenceMult;
 
     const originX = this.x + 12;
     const originY = this.y + this.h * 0.5;
 
     if (this.type === 'lvv') {
       // LVV (LOW VOLTAGE VENDOR) — Glowing OS2/OM4 Fiber Optic Whip Specialist!
-      this.attackTimer = enraged ? 1.45 : 1.95;
+      this.attackTimer = (enraged ? 1.45 : 1.95) * cadenceMult;
       if (this.attackIndex === 0) {
-        // Horizontal OS2 Yellow Fiber Whip Lash aimed at player height (plus a 2nd staggered OM4 Aqua whip when enraged!)
+        // Horizontal OS2 Yellow Fiber Whip Lash aimed at player height (plus staggered OM4 Aqua whip when enraged or Loop 2+!)
         const targetY = Math.max(220, Math.min(GROUND_Y - 22, player.centerY));
+        const w1 = (enraged ? 0.68 : 0.82) * warnMult;
         this.whips.push({
-          warn: enraged ? 0.68 : 0.82,
-          maxWarn: enraged ? 0.68 : 0.82,
+          warn: w1,
+          maxWarn: w1,
           active: 0,
           maxActive: 0.42,
           fromY: targetY,
@@ -740,11 +764,12 @@ export class Boss {
           phase: this.timer,
           cracked: false,
         });
-        if (enraged) {
+        if (enraged || tier >= 1) {
           const altY = targetY > 340 ? 255 : GROUND_Y - 24;
+          const w2 = 1.05 * warnMult;
           this.whips.push({
-            warn: 1.05,
-            maxWarn: 1.05,
+            warn: w2,
+            maxWarn: w2,
             active: 0,
             maxActive: 0.42,
             fromY: altY,
@@ -757,16 +782,36 @@ export class Boss {
             cracked: false,
           });
         }
+        if (enraged && tier >= 2) {
+          const midY = 335;
+          const w3 = 1.38 * warnMult;
+          this.whips.push({
+            warn: w3,
+            maxWarn: w3,
+            active: 0,
+            maxActive: 0.4,
+            fromY: midY,
+            toY: midY,
+            curY: midY,
+            reach: 740,
+            color: COLORS.hazard,
+            label: 'OS2 TRIPLE LASH',
+            phase: this.timer + 3.4,
+            cracked: false,
+          });
+        }
       } else if (this.attackIndex === 1) {
         // Sweeping OM4 Aqua Fiber Lasso arcing top-to-bottom or bottom-to-top across the aisle!
         const sweepDown = Math.random() < 0.5;
         const fromY = sweepDown ? 215 : GROUND_Y - 20;
         const toY = sweepDown ? GROUND_Y - 20 : 215;
+        const warnT = (enraged ? 0.72 : 0.86) * warnMult;
+        const sweepDur = (enraged ? 0.62 : 0.74) * Math.max(0.68, Math.pow(0.92, tier));
         this.whips.push({
-          warn: enraged ? 0.72 : 0.86,
-          maxWarn: enraged ? 0.72 : 0.86,
+          warn: warnT,
+          maxWarn: warnT,
           active: 0,
-          maxActive: enraged ? 0.62 : 0.74,
+          maxActive: sweepDur,
           fromY,
           toY,
           curY: fromY,
@@ -777,13 +822,13 @@ export class Boss {
           cracked: false,
         });
       } else {
-        // Toss bouncing unlabeled LC/SC fiber-spool bolts + occasionally release a roaming Otter!
-        const count = enraged ? 4 : 3;
+        // Toss bouncing unlabeled LC/SC fiber-spool bolts (+ occasional Otter only when secret code is enabled!)
+        const count = (enraged ? 4 : 3) + Math.min(2, tier);
         for (let i = 0; i < count; i++) {
           projectiles.push(new Projectile(
             originX,
             originY - 12,
-            -270 - i * 68,
+            (-270 - i * 68) * speedMult,
             -210 - i * 45,
             false,
             i % 2 === 0 ? 'OS2' : 'OM4',
@@ -793,8 +838,8 @@ export class Boss {
           ));
         }
         sound.sfxWhipCrack();
-        if (enemies.length < 2 && !enemies.some(e => e.type === 'otter')) {
-          enemies.push(new Enemy('otter', this.x - 24, GROUND_Y - 24, { vx: -140 }));
+        if (otterEnabled && enemies.length < 2 && !enemies.some(e => e.type === 'otter')) {
+          enemies.push(new Enemy('otter', this.x - 24, GROUND_Y - 24, { vx: -140, tier }));
         }
       }
       return;
@@ -802,13 +847,13 @@ export class Boss {
 
     if (this.type === 'dns' || this.type === 'kernel') {
       if (this.attackIndex === 0) {
-        const count = enraged ? 5 : 3;
-        const spread = enraged ? 0.58 : 0.42;
+        const count = (enraged ? 5 : 3) + Math.min(3, tier);
+        const spread = enraged ? 0.62 : 0.44;
         const baseAngle = Math.atan2(player.centerY - originY, player.centerX - originX);
         for (let i = 0; i < count; i++) {
           const offset = (i / (count - 1) - 0.5) * spread;
           const a = baseAngle + offset;
-          const spd = enraged ? 330 : 280;
+          const spd = (enraged ? 330 : 280) * speedMult;
           projectiles.push(new Projectile(
             originX,
             originY,
@@ -823,17 +868,18 @@ export class Boss {
         sound.sfxShoot('ping');
       } else if (this.attackIndex === 1) {
         this.beamY = Math.max(255, Math.min(GROUND_Y - 26, player.centerY));
-        this.beamWarning = 0.85;
-      } else if (enemies.length < 2) {
-        const e = new Enemy(this.type === 'dns' ? 'drone' : 'fork', this.x - 16, this.y + 40);
-        e.hp = 2;
+        this.beamWarning = 0.85 * warnMult;
+      } else if (enemies.length < 2 + Math.min(2, tier)) {
+        const e = new Enemy(this.type === 'dns' ? 'drone' : 'fork', this.x - 16, this.y + 40, { tier });
+        e.hp = Math.max(2, Math.round(2 * (1 + tier * 0.35)));
         enemies.push(e);
       } else {
         const dx = player.centerX - originX;
         const dy = player.centerY - originY;
         const len = Math.hypot(dx, dy) || 1;
-        projectiles.push(new Projectile(originX, originY - 18, (dx / len) * 340, (dy / len) * 340, false, '504', COLORS.crimson, 1));
-        projectiles.push(new Projectile(originX, originY + 18, (dx / len) * 340, (dy / len) * 340, false, '504', COLORS.crimson, 1));
+        const spd = 340 * speedMult;
+        projectiles.push(new Projectile(originX, originY - 18, (dx / len) * spd, (dy / len) * spd, false, '504', COLORS.crimson, 1));
+        projectiles.push(new Projectile(originX, originY + 18, (dx / len) * spd, (dy / len) * spd, false, '504', COLORS.crimson, 1));
       }
     } else if (this.type === 'bgp') {
       // BGP HIJACKER // AS666
@@ -859,12 +905,12 @@ export class Boss {
         };
         sound.sfxBossTeleport();
         // Immediately fire sine-wave ROUTE LEAK stream
-        const count = enraged ? 4 : 3;
+        const count = (enraged ? 4 : 3) + Math.min(2, tier);
         for (let i = 0; i < count; i++) {
           projectiles.push(new Projectile(
             this.x,
-            this.y + 24 + i * 24,
-            -275 - i * 20,
+            this.y + 18 + i * 20,
+            (-275 - i * 20) * speedMult,
             0,
             false,
             'BGP/0',
@@ -874,8 +920,8 @@ export class Boss {
           ));
         }
       } else if (this.attackIndex === 1) {
-        // Drop 3 falling 502 BAD GATEWAY vertical columns across the arena!
-        const colCount = enraged ? 4 : 3;
+        // Drop falling 502 BAD GATEWAY vertical columns across the arena!
+        const colCount = Math.min(5, (enraged ? 4 : 3) + Math.min(2, tier));
         for (let i = 0; i < colCount; i++) {
           const cx = i === 0
             ? Math.max(this.arenaX + 60, Math.min(this.arenaX + 620, player.centerX - 28))
@@ -883,35 +929,39 @@ export class Boss {
           this.columns.push({
             x: cx,
             w: 54,
-            warn: 0.95,
+            warn: 0.95 * warnMult,
             active: 0,
             label: '502 GATEWAY',
             color: COLORS.amber,
           });
         }
       } else {
-        // Spawn rogue BGP drone + aimed packet
-        if (enemies.length < 2) {
-          const e = new Enemy('drone', this.x - 20, this.y + 30);
-          e.hp = 2;
+        // Spawn rogue BGP drone + aimed packet(s)
+        if (enemies.length < 2 + Math.min(2, tier)) {
+          const e = new Enemy('drone', this.x - 20, this.y + 30, { tier });
+          e.hp = Math.max(2, Math.round(2 * (1 + tier * 0.35)));
           enemies.push(e);
         }
         const dx = player.centerX - originX;
         const dy = player.centerY - originY;
         const len = Math.hypot(dx, dy) || 1;
-        projectiles.push(new Projectile(originX, originY, (dx / len) * 320, (dy / len) * 320, false, 'AS666', COLORS.amber, 1));
+        const spd = 320 * speedMult;
+        projectiles.push(new Projectile(originX, originY, (dx / len) * spd, (dy / len) * spd, false, 'AS666', COLORS.amber, 1));
+        if (tier >= 1) {
+          projectiles.push(new Projectile(originX, originY - 22, (dx / len) * (spd * 1.08), (dy / len) * (spd * 1.08), false, 'AS666', COLORS.amber, 1));
+        }
       }
     } else if (this.type === 'cloudbill') {
       // THE CLOUD BILL ($999K/MO)
       if (this.attackIndex === 0) {
         // Homing AUTO-SCALE missiles (can be shot down by player!)
-        const mCount = enraged ? 3 : 2;
+        const mCount = Math.min(5, (enraged ? 3 : 2) + Math.min(2, tier));
         for (let i = 0; i < mCount; i++) {
           projectiles.push(new Projectile(
             originX,
-            originY + (i - 0.5) * 44,
-            -210,
-            (i - 0.5) * 80,
+            originY + (i - (mCount - 1) * 0.5) * 34,
+            -210 * speedMult,
+            (i - (mCount - 1) * 0.5) * 75,
             false,
             '$$$',
             COLORS.gold,
@@ -921,14 +971,15 @@ export class Boss {
         }
         sound.sfxShoot('ddos');
       } else if (this.attackIndex === 1) {
-        // SURPRISE INVOICE vertical slam columns + EGRESS fan
-        const colCount = enraged ? 4 : 3;
+        // SURPRISE INVOICE vertical slam columns
+        const colCount = Math.min(5, (enraged ? 4 : 3) + Math.min(2, tier));
+        const span = 560 / Math.max(1, colCount);
         for (let i = 0; i < colCount; i++) {
-          const cx = this.arenaX + 80 + i * 165 + (Math.random() * 40 - 20);
+          const cx = this.arenaX + 70 + i * span + (Math.random() * 34 - 17);
           this.columns.push({
             x: cx,
             w: 58,
-            warn: 0.9,
+            warn: 0.9 * warnMult,
             active: 0,
             label: 'EGRESS FEE',
             color: COLORS.crimson,
@@ -936,15 +987,16 @@ export class Boss {
         }
       } else {
         // Sweeping NAT-GW Laser + EGRESS spread
-        const count = enraged ? 6 : 4;
+        const count = (enraged ? 6 : 4) + Math.min(3, tier);
         const ba = Math.atan2(player.centerY - originY, player.centerX - originX);
+        const spd = 305 * speedMult;
         for (let i = 0; i < count; i++) {
-          const a = ba + (i / (count - 1) - 0.5) * 0.72;
+          const a = ba + (i / (count - 1) - 0.5) * 0.78;
           projectiles.push(new Projectile(
             originX,
             originY,
-            Math.cos(a) * 305,
-            Math.sin(a) * 305,
+            Math.cos(a) * spd,
+            Math.sin(a) * spd,
             false,
             'NAT$',
             COLORS.gold,
@@ -952,7 +1004,7 @@ export class Boss {
           ));
         }
         this.beamY = Math.max(255, Math.min(GROUND_Y - 28, player.centerY));
-        this.beamWarning = 0.85;
+        this.beamWarning = 0.85 * warnMult;
       }
     }
   }

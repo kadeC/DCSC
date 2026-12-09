@@ -26,6 +26,8 @@ export class Renderer {
       shakeY,
       bossIntroTimer,
       godBannerTimer,
+      loopCount = 1,
+      loopBannerTimer = 0,
     } = state;
 
     ctx.save();
@@ -94,7 +96,10 @@ export class Renderer {
       this.drawBossHud(ctx, boss, sector);
     }
     if (bossIntroTimer > 0) {
-      this.drawBossBanner(ctx, sector, boss, bossIntroTimer, time);
+      this.drawBossBanner(ctx, sector, boss, bossIntroTimer, time, loopCount);
+    }
+    if (loopBannerTimer > 0) {
+      this.drawLoopBanner(ctx, loopCount, loopBannerTimer, time);
     }
     if (godBannerTimer > 0) {
       this.drawGodBanner(ctx, player.godMode, godBannerTimer, time);
@@ -1364,7 +1369,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  drawBossBanner(ctx, sector, boss, timer, time) {
+  drawBossBanner(ctx, sector, boss, timer, time, loopCount = 1) {
     const alpha = Math.min(1, timer);
     ctx.save();
     ctx.globalAlpha = alpha * 0.92;
@@ -1377,7 +1382,10 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.font = '700 12px "JetBrains Mono", monospace';
     ctx.fillStyle = COLORS.amber;
-    ctx.fillText('⚠ SEV-1 INCIDENT ESCALATION ⚠', GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36 + 28);
+    const header = loopCount > 1
+      ? `⚠ SEV-1 ESCALATION // LOOP ${loopCount} OVERCLOCK ⚠`
+      : '⚠ SEV-1 INCIDENT ESCALATION ⚠';
+    ctx.fillText(header, GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36 + 28);
 
     ctx.font = '700 25px "JetBrains Mono", monospace';
     ctx.fillStyle = '#ffffff';
@@ -1386,6 +1394,27 @@ export class Renderer {
     ctx.font = '600 11px "JetBrains Mono", monospace';
     ctx.fillStyle = '#ff99aa';
     ctx.fillText(sector.bossSubtitle, GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36 + 78);
+    ctx.restore();
+  }
+
+  drawLoopBanner(ctx, loopCount, timer, time) {
+    const alpha = Math.min(1, timer);
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.94;
+    ctx.fillStyle = '#190b12';
+    ctx.fillRect(0, 134, GAME_WIDTH, 66);
+    ctx.fillStyle = Math.floor(time * 14) % 2 === 0 ? COLORS.crimson : COLORS.gold;
+    ctx.fillRect(0, 134, GAME_WIDTH, 3);
+    ctx.fillRect(0, 197, GAME_WIDTH, 3);
+
+    ctx.textAlign = 'center';
+    ctx.font = '800 17px "JetBrains Mono", monospace';
+    ctx.fillStyle = COLORS.gold;
+    ctx.fillText(`⚡ ALL 5 BOSSES CLEARED // GAUNTLET LOOP ${loopCount} ⚡`, GAME_WIDTH * 0.5, 162);
+
+    ctx.font = '700 11px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#ff99aa';
+    ctx.fillText('BOSS ROSTER RESTARTING — SPEED, HAZARDS & BOSS OVERCLOCK ESCALATED!', GAME_WIDTH * 0.5, 183);
     ctx.restore();
   }
 

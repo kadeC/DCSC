@@ -65,7 +65,7 @@ export class LevelGenerator {
     this.nextChunkX = Math.max(this.nextChunkX, fromX + 300);
   }
 
-  update(cameraX, sectorId, enemies, pickups) {
+  update(cameraX, sectorId, enemies, pickups, opts = {}) {
     this.ensureBgRacks(cameraX + 1600);
 
     // Spawn an early starter Weapon Mod crate right above UPS-01 so players try mods within seconds!
@@ -76,7 +76,7 @@ export class LevelGenerator {
 
     if (!this.bossArenaActive) {
       while (this.nextChunkX < cameraX + 1350) {
-        this.spawnChunk(this.nextChunkX, sectorId, enemies, pickups);
+        this.spawnChunk(this.nextChunkX, sectorId, enemies, pickups, opts);
       }
     }
 
@@ -113,9 +113,13 @@ export class LevelGenerator {
     return new Pickup(type, x, y, type === 'mod' ? this.randomModId() : null);
   }
 
-  spawnChunk(startX, sectorId, enemies, pickups) {
+  spawnChunk(startX, sectorId, enemies, pickups, opts = {}) {
+    const tier = Math.max(0, opts.tier || 0);
+    const otterEnabled = Boolean(opts.otterEnabled);
+    const eOpts = { tier };
+
     this.chunkCount++;
-    const patterns = sectorId === 1
+    const patterns = sectorId === 1 && tier === 0
       ? ['rackHop', 'gapJump', 'droneRun', 'cableSlide', 'hotSwapBay', 'internSprint']
       : ['rackHop', 'gapJump', 'droneRun', 'cableSlide', 'hotSwapBay', 'internSprint', 'ventGauntlet', 'forkChaos'];
 
@@ -129,19 +133,19 @@ export class LevelGenerator {
         { x: startX + 215, y: 292, w: 145, h: 14, kind: 'tray', label: 'PATCH-TRAY' },
         { x: startX + 385, y: 368, w: 100, h: 14, kind: 'crate', label: 'PDU-04' }
       );
-      enemies.push(new Enemy('leak', startX + 250, GROUND_Y - 26));
-      if (Math.random() < 0.72) {
-        enemies.push(new Enemy('drone', startX + 330, 215));
+      enemies.push(new Enemy('leak', startX + 250, GROUND_Y - 26, eOpts));
+      if (Math.random() < Math.min(0.95, 0.72 + tier * 0.1)) {
+        enemies.push(new Enemy('drone', startX + 330, 215, eOpts));
       }
       pickups.push(new Pickup('ram', startX + 275, 250));
     } else if (pattern === 'gapJump') {
       chunkW = 470;
-      const gapW = 122 + Math.min(34, sectorId * 8);
+      const gapW = 122 + Math.min(46, sectorId * 8 + tier * 10);
       this.gaps.push({ x: startX + 150, w: gapW });
       this.platforms.push(
         { x: startX + 155, y: 318, w: 115, h: 14, kind: 'tray', label: 'BRIDGE-01' }
       );
-      enemies.push(new Enemy('drone', startX + 340, 290));
+      enemies.push(new Enemy('drone', startX + 340, 290, eOpts));
       if (Math.random() < 0.65) {
         pickups.push(this.makePickup(startX + 200, 276, false));
       }
@@ -151,10 +155,10 @@ export class LevelGenerator {
         { x: startX + 80, y: 344, w: 140, h: 14, kind: 'tray', label: 'BGP-RACK' },
         { x: startX + 290, y: 266, w: 145, h: 14, kind: 'busbar', label: 'CORE-SW' }
       );
-      enemies.push(new Enemy('drone', startX + 230, 230));
-      enemies.push(new Enemy('drone', startX + 420, 190));
-      if (sectorId >= 2) {
-        enemies.push(new Enemy('leak', startX + 340, GROUND_Y - 26));
+      enemies.push(new Enemy('drone', startX + 230, 230, eOpts));
+      enemies.push(new Enemy('drone', startX + 420, 190, eOpts));
+      if (sectorId >= 2 || tier >= 1) {
+        enemies.push(new Enemy('leak', startX + 340, GROUND_Y - 26, eOpts));
       }
       pickups.push(new Pickup('ram', startX + 350, 224));
     } else if (pattern === 'cableSlide') {
@@ -171,7 +175,7 @@ export class LevelGenerator {
         { x: startX + 55, y: 340, w: 95, h: 14, kind: 'crate', label: 'CAT5E' },
         { x: startX + 255, y: 340, w: 120, h: 14, kind: 'crate', label: 'RJ45' }
       );
-      enemies.push(new Enemy('leak', startX + 330, GROUND_Y - 26));
+      enemies.push(new Enemy('leak', startX + 330, GROUND_Y - 26, eOpts));
       pickups.push(new Pickup('ram', startX + 181, GROUND_Y - 30));
     } else if (pattern === 'hotSwapBay') {
       chunkW = 470;
@@ -180,7 +184,7 @@ export class LevelGenerator {
         y: GROUND_Y - 82,
         w: 54,
         h: 82,
-        hp: 3,
+        hp: 3 + Math.min(3, tier),
         fixed: false,
         label: 'NODE-503',
         pulse: Math.random() * 5,
@@ -189,7 +193,7 @@ export class LevelGenerator {
         { x: startX + 60, y: 332, w: 105, h: 14, kind: 'tray', label: 'KVM-TRAY' },
         { x: startX + 285, y: 312, w: 130, h: 14, kind: 'tray', label: 'HOT-SWAP' }
       );
-      enemies.push(new Enemy('drone', startX + 320, 220));
+      enemies.push(new Enemy('drone', startX + 320, 220, eOpts));
       if (Math.random() < 0.6) {
         pickups.push(this.makePickup(startX + 335, 270, true));
       }
@@ -199,21 +203,25 @@ export class LevelGenerator {
         { x: startX + 110, y: 356, w: 150, h: 14, kind: 'crate', label: 'STAGING' },
         { x: startX + 305, y: 288, w: 120, h: 14, kind: 'tray', label: 'PROD' }
       );
-      enemies.push(new Enemy('intern', startX + 430, GROUND_Y - 46));
+      enemies.push(new Enemy('intern', startX + 430, GROUND_Y - 46, eOpts));
+      if (tier >= 2) {
+        enemies.push(new Enemy('intern', startX + 485, GROUND_Y - 46, eOpts));
+      }
       if (Math.random() < 0.65) {
         pickups.push(new Pickup('coffee', startX + 175, 314));
       }
     } else if (pattern === 'ventGauntlet') {
       chunkW = 520;
+      const ventPeriod = Math.max(1.85, 3.2 - tier * 0.35);
       this.vents.push(
-        { x: startX + 120, y: GROUND_Y - 6, w: 48, h: 6, flameH: 92, period: 3.2, phase: 0, state: 'idle' },
-        { x: startX + 310, y: GROUND_Y - 6, w: 48, h: 6, flameH: 92, period: 3.2, phase: 1.5, state: 'idle' }
+        { x: startX + 120, y: GROUND_Y - 6, w: 48, h: 6, flameH: 92, period: ventPeriod, phase: 0, state: 'idle' },
+        { x: startX + 310, y: GROUND_Y - 6, w: 48, h: 6, flameH: 92, period: ventPeriod, phase: ventPeriod * 0.47, state: 'idle' }
       );
       this.platforms.push(
         { x: startX + 185, y: 332, w: 110, h: 14, kind: 'tray', label: 'CRAC-DUCT' },
         { x: startX + 370, y: 290, w: 115, h: 14, kind: 'tray', label: 'EXHAUST' }
       );
-      enemies.push(new Enemy('drone', startX + 270, 210));
+      enemies.push(new Enemy('drone', startX + 270, 210, eOpts));
       pickups.push(new Pickup('coolant', startX + 225, 290));
     } else if (pattern === 'forkChaos') {
       chunkW = 510;
@@ -221,16 +229,27 @@ export class LevelGenerator {
         { x: startX + 75, y: 348, w: 135, h: 14, kind: 'crate', label: 'PROC-01' },
         { x: startX + 260, y: 278, w: 155, h: 14, kind: 'tray', label: 'ULIMIT-U' }
       );
-      enemies.push(new Enemy('fork', startX + 290, GROUND_Y - 40));
-      enemies.push(new Enemy('fork', startX + 420, GROUND_Y - 40));
+      enemies.push(new Enemy('fork', startX + 290, GROUND_Y - 40, eOpts));
+      enemies.push(new Enemy('fork', startX + 420, GROUND_Y - 40, eOpts));
       pickups.push(this.makePickup(startX + 325, 236, false));
     }
 
-    // Occasional roaming datacenter Otter — appears every ~3-4 chunks to complicate fire cadence!
-    const otterInterval = sectorId >= 2 ? 3 : 4;
-    if (this.chunkCount >= 2 && (this.chunkCount % otterInterval === 0 || (pattern === 'cableSlide' && Math.random() < 0.35))) {
-      const otterX = pattern === 'gapJump' ? startX + chunkW - 70 : startX + Math.round(chunkW * 0.62);
-      enemies.push(new Enemy('otter', otterX, GROUND_Y - 24));
+    // Extra ambush pressure on Loop 2+ (escalating density per loop)
+    if (tier >= 1 && Math.random() < Math.min(0.85, 0.35 + tier * 0.2)) {
+      const ambushTypes = ['drone', 'intern', 'fork'];
+      const ambushType = ambushTypes[Math.floor(Math.random() * ambushTypes.length)];
+      const ax = startX + chunkW - 60;
+      const ay = ambushType === 'drone' ? 205 : ambushType === 'intern' ? GROUND_Y - 46 : GROUND_Y - 40;
+      enemies.push(new Enemy(ambushType, ax, ay, eOpts));
+    }
+
+    // Secret Otter Protocol (only spawns when enabled via the pause menu cheat code)
+    if (otterEnabled) {
+      const otterInterval = tier >= 1 ? 2 : sectorId >= 2 ? 3 : 4;
+      if (this.chunkCount >= 2 && (this.chunkCount % otterInterval === 0 || (pattern === 'cableSlide' && Math.random() < 0.35))) {
+        const otterX = pattern === 'gapJump' ? startX + chunkW - 70 : startX + Math.round(chunkW * 0.62);
+        enemies.push(new Enemy('otter', otterX, GROUND_Y - 24, eOpts));
+      }
     }
 
     // Periodic guaranteed weapon mod crate every 3 chunks so players unlock & upgrade mods rapidly!

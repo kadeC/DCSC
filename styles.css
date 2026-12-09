@@ -270,6 +270,12 @@ body {
   color: var(--emerald);
 }
 
+.buff-loop {
+  background: rgba(255, 59, 92, 0.22);
+  border: 1px solid var(--crimson);
+  color: #ffb3c1;
+}
+
 .hud-controls {
   display: flex;
   align-items: center;

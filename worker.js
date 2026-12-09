@@ -24,7 +24,10 @@ function sanitizeHandle(raw) {
 
 function sanitizeSector(raw) {
   const s = String(raw ?? 'SEC-01').toUpperCase().trim().slice(0, 8);
-  return ALLOWED_SECTORS.has(s) ? s : 'SEC-01';
+  if (ALLOWED_SECTORS.has(s) || /^L([2-9]|[1-9]\d)-S[1-5]$/.test(s)) {
+    return s;
+  }
+  return 'SEC-01';
 }
 
 async function getTopScores(db) {
