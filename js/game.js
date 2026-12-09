@@ -163,9 +163,19 @@ export class Game {
       document.body.classList.add('touch-mode');
     }, { once: true, passive: true });
 
-    // Register Service Worker for offline standalone PWA play
+    // Register Service Worker for offline standalone PWA play (and auto-upgrade stale cached PWAs)
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || swReloading || this.state === 'PLAYING') return;
+        swReloading = true;
+        location.reload();
+      });
+      navigator.serviceWorker
+        .register('/sw.js', { updateViaCache: 'none' })
+        .then((reg) => reg.update().catch(() => {}))
+        .catch(() => {});
     }
 
     const isStandalone =
@@ -513,12 +523,21 @@ export class Game {
     });
 
     // Re-sync global leaderboard automatically when returning online or switching back from another device
+    const resyncIfIdle = () => {
+      if (this.state !== 'PLAYING') this.syncLeaderboard();
+    };
     window.addEventListener('online', () => this.syncLeaderboard());
+    window.addEventListener('focus', resyncIfIdle);
+    window.addEventListener('pageshow', resyncIfIdle);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && this.state !== 'PLAYING') {
-        this.syncLeaderboard();
-      }
+      if (document.visibilityState === 'visible') resyncIfIdle();
     });
+    for (const el of [this.dom.titleLbStatus, this.dom.goLbStatus]) {
+      if (!el) continue;
+      el.style.cursor = 'pointer';
+      el.title = 'Tap to refresh global leaderboard';
+      el.addEventListener('click', () => this.syncLeaderboard());
+    }
 
     // Slide-across multi-touch D-Pad (Left / Slide / Right with seamless thumb roll!)
     this.bindSlideDpad();
@@ -1598,7 +1617,10 @@ export class Game {
 
   async fetchGlobalLeaderboard() {
     try {
-      const res = await fetch(API_LEADERBOARD, { cache: 'no-store' });
+      const res = await fetch(`${API_LEADERBOARD}?_t=${Date.now()}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' },
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (data && data.ok && Array.isArray(data.scores) && data.scores.length) {

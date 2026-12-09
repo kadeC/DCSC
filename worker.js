@@ -9,7 +9,9 @@ function jsonResponse(data, status = 200) {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
+      'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+      Pragma: 'no-cache',
+      Expires: '0',
     },
   });
 }
@@ -127,9 +129,15 @@ export default {
       return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
     }
 
-    // Serve static PWA assets
+    // Serve static PWA assets (force revalidation on HTML/SW/JS/CSS so all devices get latest leaderboard code)
     const res = await env.ASSETS.fetch(request);
-    if (url.pathname === '/sw.js') {
+    if (
+      url.pathname === '/' ||
+      url.pathname === '/index.html' ||
+      url.pathname === '/sw.js' ||
+      url.pathname.startsWith('/js/') ||
+      url.pathname === '/styles.css'
+    ) {
       const headers = new Headers(res.headers);
       headers.set('Cache-Control', 'no-cache');
       return new Response(res.body, { status: res.status, headers });

@@ -1,6 +1,6 @@
 // DCSC // UPTIME 1337 — Offline-first PWA Service Worker
 
-const CACHE_NAME = 'dcsc-uptime1337-v6';
+const CACHE_NAME = 'dcsc-uptime1337-v7';
 const CORE_ASSETS = [
   '/',
   '/index.html',
@@ -11,9 +11,7 @@ const CORE_ASSETS = [
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
 ];
-// Optional assets (production bundled app.js vs modular dev js/*)
 const OPTIONAL_ASSETS = [
-  '/app.js',
   '/js/constants.js',
   '/js/audio.js',
   '/js/entities.js',
@@ -47,21 +45,35 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
-  // Network-first for HTML navigations (gets fresh updates online, falls back offline cleanly)
-  if (event.request.mode === 'navigate') {
+  // Network-first for HTML, JS, CSS, and manifest so updates & leaderboard code always load fresh online,
+  // with seamless offline cache fallback when disconnected.
+  const isCodeOrDoc =
+    event.request.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css') ||
+    url.pathname.endsWith('.webmanifest');
+
+  if (isCodeOrDoc) {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-cache' })
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put('/index.html', copy));
+          if (res && res.ok) {
+            const copy = res.clone();
+            const cacheKey = event.request.mode === 'navigate' ? '/index.html' : event.request;
+            caches.open(CACHE_NAME).then((c) => c.put(cacheKey, copy));
+          }
           return res;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() =>
+          caches.match(event.request.mode === 'navigate' ? '/index.html' : event.request)
+        )
     );
     return;
   }
 
-  // Stale-while-revalidate for static assets
+  // Cache-first with background refresh for immutable icons/media
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const networkFetch = fetch(event.request)
