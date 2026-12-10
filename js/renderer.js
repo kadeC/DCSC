@@ -2,10 +2,19 @@
 
 import { GAME_WIDTH, GAME_HEIGHT, GROUND_Y, COLORS, WEAPON_MODS } from './constants.js';
 
+const MATRIX_GLYPHS = '01ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0137ABCDEF$#';
+
 export class Renderer {
   constructor(ctx) {
     this.ctx = ctx;
     this.crtEnabled = true;
+    this.matrixCols = Array.from({ length: 60 }, (_, i) => ({
+      x: i * 16 + 4,
+      speed: 140 + ((i * 73) % 190),
+      offset: (i * 197) % 540,
+      len: 10 + (i % 12),
+      seed: i * 31 + 7,
+    }));
   }
 
   render(state) {
@@ -28,24 +37,33 @@ export class Renderer {
       godBannerTimer,
       loopCount = 1,
       loopBannerTimer = 0,
+      matrixTimer = 0,
+      matrixGlitchFlash = 0,
     } = state;
+
+    const inMatrix = matrixTimer > 0;
 
     ctx.save();
     ctx.translate(shakeX, shakeY);
 
-    // 1. Background Hall Gradient
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
-    bgGrad.addColorStop(0, sector.ambientTop);
-    bgGrad.addColorStop(0.72, sector.ambientBot);
-    bgGrad.addColorStop(1, COLORS.subfloor);
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(-20, -20, GAME_WIDTH + 40, GAME_HEIGHT + 40);
+    if (inMatrix) {
+      // GLITCH IN THE MATRIX — Cascading green digital rain + ghosted wireframe datacenter!
+      this.drawMatrixRain(ctx, cameraX, level.bgRacks, time, matrixTimer, matrixGlitchFlash);
+    } else {
+      // 1. Background Hall Gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+      bgGrad.addColorStop(0, sector.ambientTop);
+      bgGrad.addColorStop(0.72, sector.ambientBot);
+      bgGrad.addColorStop(1, COLORS.subfloor);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(-20, -20, GAME_WIDTH + 40, GAME_HEIGHT + 40);
 
-    // 2. Far Parallax Layer
-    this.drawFarLayer(ctx, cameraX, sector, time);
+      // 2. Far Parallax Layer
+      this.drawFarLayer(ctx, cameraX, sector, time);
 
-    // 3. Mid Parallax Layer (42U Server Racks)
-    this.drawMidRacks(ctx, cameraX, level.bgRacks, sector, time);
+      // 3. Mid Parallax Layer (42U Server Racks)
+      this.drawMidRacks(ctx, cameraX, level.bgRacks, sector, time);
+    }
 
     // 4. World Space Layer
     ctx.save();
@@ -105,9 +123,85 @@ export class Renderer {
       this.drawGodBanner(ctx, player.godMode, godBannerTimer, time);
     }
 
-    // 6. Vignette & Optional CRT Scanlines
-    this.drawAtmosphere(ctx);
+    // 6. Vignette, Matrix Glitch Scanlines & Optional CRT Scanlines
+    this.drawAtmosphere(ctx, matrixTimer, matrixGlitchFlash, time);
 
+    ctx.restore();
+  }
+
+  drawMatrixRain(ctx, cameraX, bgRacks, time, matrixTimer, glitchFlash) {
+    const fadeEdge = Math.min(1, matrixTimer * 1.25);
+
+    // Pitch-black emerald CRT void
+    const grad = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+    grad.addColorStop(0, '#010703');
+    grad.addColorStop(0.75, '#031509');
+    grad.addColorStop(1, '#020b05');
+    ctx.fillStyle = grad;
+    ctx.fillRect(-20, -20, GAME_WIDTH + 40, GAME_HEIGHT + 40);
+
+    // Ghosted green wireframe server racks dissolving into source code
+    const offset = cameraX * 0.52;
+    ctx.save();
+    ctx.strokeStyle = `rgba(0, 255, 102, ${0.15 * fadeEdge})`;
+    ctx.lineWidth = 1;
+    for (const r of bgRacks) {
+      const sx = r.x - offset;
+      if (sx + r.w < -40 || sx > GAME_WIDTH + 40) continue;
+      ctx.strokeRect(sx + 0.5, 132.5, r.w - 1, GROUND_Y - 133);
+      for (let u = 0; u < r.units; u++) {
+        const uy = 160 + u * 23;
+        if (uy + 18 > GROUND_Y - 10) break;
+        ctx.strokeRect(sx + 7, uy, r.w - 14, 16);
+      }
+    }
+    ctx.restore();
+
+    // Cascading green Matrix digital rain columns
+    ctx.save();
+    ctx.font = '700 13px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    const glyphCount = MATRIX_GLYPHS.length;
+    const cellH = 15;
+    const spanH = GAME_HEIGHT + 240;
+
+    for (const col of this.matrixCols) {
+      const headY = ((col.offset + time * col.speed) % spanH) - 40;
+      const headRow = Math.floor(headY / cellH);
+      for (let k = 0; k < col.len; k++) {
+        const y = (headRow - k) * cellH;
+        if (y < -10 || y > GAME_HEIGHT + 10) continue;
+        const charIdx = Math.abs(Math.floor(col.seed + (headRow - k) * 7 + Math.floor(time * 9 + k))) % glyphCount;
+        const ch = MATRIX_GLYPHS[charIdx];
+        const ratio = 1 - k / col.len;
+
+        if (k === 0) {
+          ctx.fillStyle = `rgba(220, 255, 232, ${0.95 * fadeEdge})`;
+        } else if (k === 1) {
+          ctx.fillStyle = `rgba(74, 255, 145, ${0.88 * fadeEdge})`;
+        } else {
+          ctx.fillStyle = `rgba(0, 224, 92, ${(0.12 + ratio * 0.65) * fadeEdge})`;
+        }
+        ctx.fillText(ch, col.x, y);
+      }
+    }
+
+    // Subtle background watermark
+    ctx.font = '800 11px "JetBrains Mono", monospace';
+    ctx.fillStyle = `rgba(0, 255, 102, ${0.28 * fadeEdge})`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`// GLITCH IN THE MATRIX // BULLET-TIME 0.65x // 2x SCORE // ${matrixTimer.toFixed(1)}s //`, GAME_WIDTH * 0.5, 42);
+
+    // Periodic glitch slice flashes
+    if (glitchFlash > 0 || (Math.sin(time * 19) > 0.96 && Math.cos(time * 7) > 0.4)) {
+      const slices = glitchFlash > 0 ? 7 : 3;
+      for (let i = 0; i < slices; i++) {
+        const gy = ((Math.floor(time * 90) * 67 + i * 97) % (GAME_HEIGHT - 40)) + 10;
+        const gh = 3 + ((i * 5) % 10);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(0, 255, 102, 0.28)' : 'rgba(210, 255, 228, 0.24)';
+        ctx.fillRect(0, gy, GAME_WIDTH, gh);
+      }
+    }
     ctx.restore();
   }
 
@@ -908,10 +1002,10 @@ export class Renderer {
       }
     }
 
-    // Vertical Falling 502 / Egress Slam Columns (BGP & Cloud Bill Bosses)
+    // Vertical Falling 502 / Egress Slam Columns / Giant DDR5 RAM Stick Pillars
     for (const col of boss.columns) {
       if (col.warn > 0) {
-        ctx.fillStyle = 'rgba(255, 59, 92, 0.14)';
+        ctx.fillStyle = col.style === 'ram' ? 'rgba(34, 229, 139, 0.14)' : 'rgba(255, 59, 92, 0.14)';
         ctx.fillRect(col.x, 56, col.w, GROUND_Y - 56);
         ctx.strokeStyle = Math.floor(time * 22) % 2 === 0 ? col.color : '#ffffff';
         ctx.lineWidth = 2;
@@ -923,14 +1017,43 @@ export class Renderer {
         ctx.textAlign = 'center';
         ctx.fillText(`▼ ${col.label} ▼`, col.x + col.w * 0.5, GROUND_Y - 12);
       } else if (col.active > 0) {
-        const g = ctx.createLinearGradient(col.x, 0, col.x + col.w, 0);
-        g.addColorStop(0, 'rgba(255,59,92,0)');
-        g.addColorStop(0.25, col.color);
-        g.addColorStop(0.5, '#ffffff');
-        g.addColorStop(0.75, col.color);
-        g.addColorStop(1, 'rgba(255,59,92,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(col.x, 56, col.w, GROUND_Y - 56);
+        if (col.style === 'ram') {
+          // GIANT FALLING DDR5 ECC RAM STICK PILLAR!
+          const rx = col.x + 8;
+          const rw = col.w - 16;
+          const rh = GROUND_Y - 56;
+          // Emerald PCB body
+          ctx.fillStyle = '#0d6e3f';
+          ctx.fillRect(rx, 56, rw, rh);
+          ctx.strokeStyle = '#34f59e';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(rx, 56, rw, rh);
+          // Gold edge connector pins running down the left side
+          ctx.fillStyle = COLORS.gold;
+          for (let py = 66; py < GROUND_Y - 14; py += 12) {
+            ctx.fillRect(rx - 5, py, 5, 7);
+          }
+          // Black DRAM IC chips stacked vertically down the giant RAM stick
+          ctx.fillStyle = '#0a1219';
+          for (let cy2 = 72; cy2 < GROUND_Y - 26; cy2 += 34) {
+            ctx.fillRect(rx + 8, cy2, rw - 14, 22);
+            ctx.strokeStyle = '#22e58b';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(rx + 8, cy2, rw - 14, 22);
+          }
+          // Bright center DDR5 power trace
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+          ctx.fillRect(rx + rw * 0.5 - 1.5, 58, 3, rh - 4);
+        } else {
+          const g = ctx.createLinearGradient(col.x, 0, col.x + col.w, 0);
+          g.addColorStop(0, 'rgba(255,59,92,0)');
+          g.addColorStop(0.25, col.color);
+          g.addColorStop(0.5, '#ffffff');
+          g.addColorStop(0.75, col.color);
+          g.addColorStop(1, 'rgba(255,59,92,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(col.x, 56, col.w, GROUND_Y - 56);
+        }
       }
     }
 
@@ -1228,6 +1351,105 @@ export class Renderer {
       ctx.fillStyle = '#12080a';
       ctx.font = '800 22px "JetBrains Mono", monospace';
       ctx.fillText('$', cx, cy + 28);
+    } else if (boss.type === 'ramaltman') {
+      // RAM ALTMAN — 7-Trillion-GB ECC DDR5 Overlord wielding Giant Sticks of RAM!
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Orbiting halo of glowing ECC DDR5 RAM sticks behind him
+      for (let i = 0; i < 6; i++) {
+        const a = time * (boss.phase === 2 ? 2.6 : 1.45) + (Math.PI * 2 * i) / 6;
+        const ox = Math.cos(a) * 66;
+        const oy = Math.sin(a) * 58;
+        ctx.save();
+        ctx.translate(ox, oy);
+        ctx.rotate(a + Math.PI * 0.5);
+        ctx.fillStyle = '#0f6e3f';
+        ctx.fillRect(-16, -5, 32, 10);
+        ctx.strokeStyle = COLORS.emerald;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-16, -5, 32, 10);
+        ctx.fillStyle = COLORS.gold;
+        ctx.fillRect(-14, 4, 28, 2.5);
+        ctx.restore();
+      }
+
+      // Levitation ECC green thrust glow beneath blazer
+      ctx.fillStyle = boss.phase === 2 ? 'rgba(255, 59, 92, 0.25)' : 'rgba(34, 229, 139, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, 62, 34, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Silicon Valley Dark Hoodie / Tech Blazer Torso
+      ctx.fillStyle = flash ? '#ffffff' : '#141d26';
+      ctx.fillRect(-28, -16, 56, 72);
+      ctx.strokeStyle = boss.phase === 2 ? COLORS.gold : COLORS.emerald;
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(-28, -16, 56, 72);
+
+      // Crisp inner tech tee & emerald glowing circuit lapels
+      ctx.fillStyle = '#0a1017';
+      ctx.fillRect(-11, -14, 22, 66);
+      ctx.fillStyle = COLORS.emerald;
+      ctx.fillRect(-14, -14, 3, 66);
+      ctx.fillRect(11, -14, 3, 66);
+
+      // "$7T" / "DDR5" Chest Badge
+      ctx.fillStyle = '#07120c';
+      ctx.fillRect(-18, 6, 36, 18);
+      ctx.strokeStyle = COLORS.gold;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-18, 6, 36, 18);
+      ctx.font = '800 9px "JetBrains Mono", monospace';
+      ctx.fillStyle = COLORS.gold;
+      ctx.textAlign = 'center';
+      ctx.fillText('$7T RAM', 0, 18);
+
+      // Head & Stylized Hair
+      ctx.fillStyle = flash ? '#ffffff' : '#f1c29b';
+      ctx.fillRect(-18, -56, 36, 36);
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-18, -56, 36, 36);
+      // Swept tech-founder hair
+      ctx.fillStyle = '#3b2b20';
+      ctx.fillRect(-20, -64, 40, 12);
+      ctx.fillRect(-20, -56, 8, 8);
+      ctx.fillRect(12, -58, 9, 10);
+
+      // Glowing Emerald AI / ECC Visor Eyes (facing left toward player)
+      ctx.fillStyle = '#07140d';
+      ctx.fillRect(-16, -44, 24, 10);
+      ctx.fillStyle = boss.phase === 2 ? COLORS.gold : '#22e58b';
+      ctx.fillRect(-14, -42, 7, 5);
+      ctx.fillRect(-3, -42, 7, 5);
+
+      // GIANT ECC DDR5 RAM STICK WEAPON (held diagonally like a glowing broadsword!)
+      ctx.save();
+      ctx.translate(-34, 8);
+      ctx.rotate(-0.42 + Math.sin(time * 4.5) * 0.14);
+      // Giant emerald PCB blade
+      ctx.fillStyle = '#0d7341';
+      ctx.fillRect(-14, -64, 28, 128);
+      ctx.strokeStyle = '#47ffaa';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(-14, -64, 28, 128);
+      // Gold connector pins running down the front edge
+      ctx.fillStyle = COLORS.gold;
+      for (let py = -58; py <= 54; py += 9) {
+        ctx.fillRect(-18, py, 5, 5);
+      }
+      // Black DRAM memory chips down the giant stick
+      ctx.fillStyle = '#091118';
+      for (let dy = -54; dy <= 38; dy += 22) {
+        ctx.fillRect(-7, dy, 16, 15);
+        ctx.strokeStyle = '#22e58b';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-7, dy, 16, 15);
+      }
+      ctx.restore();
+
+      ctx.restore();
     }
 
     ctx.restore();
@@ -1249,33 +1471,41 @@ export class Renderer {
         ram: { bg: '#0a291b', border: COLORS.emerald, label: 'RAM' },
         shield: { bg: '#0d2238', border: '#60a5fa', label: 'FW' },
         sudo: { bg: '#2b1018', border: COLORS.crimson, label: 'SUDO' },
+        matrix: { bg: '#031c0a', border: '#00ff66', label: Math.floor(time * 8) % 2 === 0 ? '0101' : 'MTRX' },
       }[pk.type];
     }
 
+    const glitchJitter = pk.type === 'matrix' && Math.sin(time * 24) > 0.72 ? (Math.sin(time * 90) * 2.5) : 0;
+
     ctx.fillStyle = palette.border;
-    ctx.globalAlpha = 0.18 + Math.sin(time * 7 + pk.timer) * 0.08;
+    ctx.globalAlpha = pk.type === 'matrix' ? 0.28 + Math.sin(time * 11) * 0.12 : 0.18 + Math.sin(time * 7 + pk.timer) * 0.08;
     ctx.beginPath();
-    ctx.arc(cx, cy, pk.type === 'mod' ? 22 : 19, 0, Math.PI * 2);
+    ctx.arc(cx + glitchJitter, cy, pk.type === 'mod' || pk.type === 'matrix' ? 23 : 19, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
 
     ctx.fillStyle = palette.bg;
-    ctx.fillRect(pk.x, pk.y, pk.w, pk.h);
+    ctx.fillRect(pk.x + glitchJitter, pk.y, pk.w, pk.h);
     ctx.strokeStyle = palette.border;
     ctx.lineWidth = 2;
-    ctx.strokeRect(pk.x, pk.y, pk.w, pk.h);
+    ctx.strokeRect(pk.x + glitchJitter, pk.y, pk.w, pk.h);
 
     if (pk.type === 'mod') {
       ctx.font = '800 7px "JetBrains Mono", monospace';
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
       ctx.fillText('MOD', cx, pk.y - 4);
+    } else if (pk.type === 'matrix') {
+      ctx.font = '800 7.5px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#86ffba';
+      ctx.textAlign = 'center';
+      ctx.fillText('GLITCH', cx, pk.y - 5);
     }
 
     ctx.font = '700 8px "JetBrains Mono", monospace';
     ctx.fillStyle = palette.border;
     ctx.textAlign = 'center';
-    ctx.fillText(palette.label, cx, cy + 3);
+    ctx.fillText(palette.label, cx + glitchJitter, cy + 3);
     ctx.restore();
   }
 
@@ -1300,6 +1530,40 @@ export class Renderer {
       ctx.fillRect(pr.x, pr.y, pr.w, pr.h);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(pr.x + 2, pr.y + 1.5, pr.w - 4, pr.h - 3);
+    } else if (pr.kind === 'ramstick') {
+      // GIANT DDR5 ECC RAM STICK PROJECTILE (thrown by RAM ALTMAN!)
+      const cx = pr.x + pr.w * 0.5;
+      const cy = pr.y + pr.h * 0.5;
+      ctx.translate(cx, cy);
+      if (pr.spin) {
+        ctx.rotate(time * 9);
+      }
+      const hw = pr.w * 0.5;
+      const hh = pr.h * 0.5;
+      // Outer emerald glow
+      ctx.fillStyle = pr.color;
+      ctx.globalAlpha = 0.22;
+      ctx.fillRect(-hw - 3, -hh - 3, pr.w + 6, pr.h + 6);
+      ctx.globalAlpha = 1;
+      // Emerald PCB body
+      ctx.fillStyle = '#0d6e3f';
+      ctx.fillRect(-hw, -hh, pr.w, pr.h - 3);
+      ctx.strokeStyle = pr.color;
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(-hw, -hh, pr.w, pr.h - 3);
+      // Black DRAM memory chips across the stick
+      const chips = Math.max(3, Math.floor(pr.w / 12));
+      const chipW = (pr.w - 10) / chips - 2;
+      ctx.fillStyle = '#091118';
+      for (let i = 0; i < chips; i++) {
+        ctx.fillRect(-hw + 5 + i * (chipW + 2), -hh + 3, chipW, pr.h - 9);
+      }
+      // Gleaming gold contact pins along the bottom edge (with center DDR5 key notch!)
+      ctx.fillStyle = COLORS.gold;
+      for (let px = -hw + 3; px < hw - 4; px += 5) {
+        if (Math.abs(px + 1.5) < 3.5) continue; // DDR5 alignment notch
+        ctx.fillRect(px, hh - 3, 3, 3.5);
+      }
     } else if (pr.kind === 'mortar') {
       // Spinning DDoS Bouncer UDP Grenade
       const cx = pr.x + pr.w * 0.5;
@@ -1349,14 +1613,15 @@ export class Renderer {
     ctx.save();
     ctx.fillStyle = 'rgba(7, 11, 17, 0.88)';
     ctx.fillRect(barX - 10, barY - 6, barW + 20, 38);
-    ctx.strokeStyle = COLORS.crimson;
+    ctx.strokeStyle = boss.isBonus ? COLORS.emerald : COLORS.crimson;
     ctx.lineWidth = 1.5;
     ctx.strokeRect(barX - 10, barY - 6, barW + 20, 38);
 
     ctx.font = '700 11px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#ffd1d9';
+    ctx.fillStyle = boss.isBonus ? '#b8ffd9' : '#ffd1d9';
     ctx.textAlign = 'left';
-    ctx.fillText(`SEV-1 BOSS // ${boss.name}`, barX, barY + 8);
+    const prefix = boss.isBonus ? 'BONUS BOSS // ' : 'SEV-1 BOSS // ';
+    ctx.fillText(`${prefix}${boss.name}`, barX, barY + 8);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = COLORS.amber;
@@ -1364,25 +1629,30 @@ export class Renderer {
 
     ctx.fillStyle = '#1f1218';
     ctx.fillRect(barX, barY + 15, barW, 10);
-    ctx.fillStyle = boss.phase === 2 ? COLORS.crimson : sector.accent;
+    ctx.fillStyle = boss.phase === 2 ? COLORS.crimson : boss.isBonus ? COLORS.emerald : sector.accent;
     ctx.fillRect(barX, barY + 15, barW * ratio, 10);
     ctx.restore();
   }
 
   drawBossBanner(ctx, sector, boss, timer, time, loopCount = 1) {
     const alpha = Math.min(1, timer);
+    const isBonus = Boolean(boss && boss.isBonus);
     ctx.save();
     ctx.globalAlpha = alpha * 0.92;
-    ctx.fillStyle = '#17080d';
+    ctx.fillStyle = isBonus ? '#071a11' : '#17080d';
     ctx.fillRect(0, GAME_HEIGHT * 0.36, GAME_WIDTH, 94);
-    ctx.fillStyle = Math.floor(time * 12) % 2 === 0 ? COLORS.crimson : COLORS.amber;
+    ctx.fillStyle = isBonus
+      ? (Math.floor(time * 12) % 2 === 0 ? COLORS.emerald : COLORS.gold)
+      : (Math.floor(time * 12) % 2 === 0 ? COLORS.crimson : COLORS.amber);
     ctx.fillRect(0, GAME_HEIGHT * 0.36, GAME_WIDTH, 4);
     ctx.fillRect(0, GAME_HEIGHT * 0.36 + 90, GAME_WIDTH, 4);
 
     ctx.textAlign = 'center';
     ctx.font = '700 12px "JetBrains Mono", monospace';
-    ctx.fillStyle = COLORS.amber;
-    const header = loopCount > 1
+    ctx.fillStyle = isBonus ? COLORS.gold : COLORS.amber;
+    const header = isBonus
+      ? '⚠ ECC MEMORY HOARDING DETECTED // BONUS AMBUSH BOSS ⚠'
+      : loopCount > 1
       ? `⚠ SEV-1 ESCALATION // LOOP ${loopCount} OVERCLOCK ⚠`
       : '⚠ SEV-1 INCIDENT ESCALATION ⚠';
     ctx.fillText(header, GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36 + 28);
@@ -1392,8 +1662,8 @@ export class Renderer {
     ctx.fillText(boss ? boss.name : sector.bossName, GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36 + 58);
 
     ctx.font = '600 11px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#ff99aa';
-    ctx.fillText(sector.bossSubtitle, GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36 + 78);
+    ctx.fillStyle = isBonus ? '#86ffba' : '#ff99aa';
+    ctx.fillText((boss && boss.subtitle) || sector.bossSubtitle, GAME_WIDTH * 0.5, GAME_HEIGHT * 0.36 + 78);
     ctx.restore();
   }
 
@@ -1439,7 +1709,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  drawAtmosphere(ctx) {
+  drawAtmosphere(ctx, matrixTimer = 0, matrixGlitchFlash = 0, time = 0) {
     const vig = ctx.createRadialGradient(
       GAME_WIDTH * 0.5,
       GAME_HEIGHT * 0.5,
@@ -1449,12 +1719,19 @@ export class Renderer {
       GAME_WIDTH * 0.72
     );
     vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(3, 6, 10, 0.48)');
+    vig.addColorStop(1, matrixTimer > 0 ? 'rgba(0, 32, 12, 0.55)' : 'rgba(3, 6, 10, 0.48)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-    if (this.crtEnabled) {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+    if (matrixGlitchFlash > 0) {
+      ctx.save();
+      ctx.fillStyle = `rgba(0, 255, 102, ${Math.min(0.32, matrixGlitchFlash * 0.55)})`;
+      ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+      ctx.restore();
+    }
+
+    if (this.crtEnabled || matrixTimer > 0) {
+      ctx.fillStyle = matrixTimer > 0 ? 'rgba(0, 28, 10, 0.2)' : 'rgba(0, 0, 0, 0.14)';
       for (let y = 0; y < GAME_HEIGHT; y += 3) {
         ctx.fillRect(0, y, GAME_WIDTH, 1);
       }

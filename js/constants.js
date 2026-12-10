@@ -246,6 +246,7 @@ export const SYSLOG_QUIPS = {
     shield: 'OK    sec: Air-Gapped Firewall online (blocks 1 hit)',
     sudo: 'CRIT  auth: ROOT SHELL ACTIVE — sudo make me a sandwich',
     mod: 'OK    armory: weapon firmware flashed — press [1-4] or [Q]!',
+    matrix: 'CRIT  matrix: DEJA VU — glitch in the Matrix! Digital rain + bullet-time (10s)!',
   },
   hit: [
     'ERR   sla: packet loss spike! Five-nines in jeopardy!',
@@ -263,6 +264,7 @@ export const SYSLOG_QUIPS = {
     kernel: 'CRIT  panic: 0xDEADBEEF — H100 rack achieved sentience!',
     bgp: 'CRIT  bgp: AS666 hijacked /0 — traffic rerouting via Mars!',
     cloudbill: 'CRIT  finops: NAT Gateway egress just hit $999,999/mo!',
+    ramaltman: 'CRIT  dimm: RAM ALTMAN detected your ECC hoard — "I NEED 7 TRILLION GB OF DDR5!"',
   },
   bossDefeat: {
     dns: 'OK    dns: flushed cache, bumped SOA serial. It WAS DNS.',
@@ -270,6 +272,7 @@ export const SYSLOG_QUIPS = {
     kernel: 'OK    kernel: live-patched ring 0 with zero downtime!',
     bgp: 'OK    bgp: RPKI ROA enforced — AS666 null-routed!',
     cloudbill: 'OK    finops: migrated off NAT-GW to bare metal! Saved $1M!',
+    ramaltman: 'OK    dimm: RAM ALTMAN ran OOM — reclaimed 7 trillion GB of ECC DDR5!',
   },
   godModeOn: 'CRIT  kernel: ↑↑↓↓←→←→BA accepted — UID=0 GODMODE // ALL MODS MK-III!',
   godModeOff: 'INFO  kernel: dropped privileges back to UID=1000 (mortal mode)',

@@ -17,7 +17,9 @@
   - **SEC-03**: `KERNEL PANIC 0xDEADBEEF` (Overclocked H100 Thermal Mech)
   - **SEC-04**: `BGP HIJACKER // AS666` (Teleporting Octo-Router with fiber tethers, sine-wave route leaks & `502 BAD GATEWAY` ceiling slams)
   - **SEC-05**: `THE CLOUD BILL ($999K/MO)` (Orbiting `EGRESS` / `NAT-GW` billing overlord with shootable homing `AUTO-SCALE $$$` missiles & invoice slams)
+  - **BONUS AMBUSH BOSS**: `RAM ALTMAN` (Appears after you hoard enough `128GB ECC RAM` pickups, attacking with giant DDR5 RAM spears, falling DIMM slot pillars & bouncing ECC slabs!)
   - **Escalating Loops (`LOOP 2+`)**: Clearing all 5 bosses restarts the gauntlet from `SEC-01` at progressively higher difficulty — faster scroll speed, denser hazards, tougher/faster enemies, and overclocked bosses with extra attacks & higher score bonuses.
+- **Glitch in the Matrix Token**: Spawns after every 2 bosses defeated (and rarely in late corridors) — grabbing it triggers ~10 seconds of cascading green Matrix digital rain, bullet-time enemy slowdown, and 2× score!
 - **Konami-Code God Mode (`↑ ↑ ↓ ↓ ← → ← → B A`)**: Works on Title, Pause, or mid-run — grants `UID=0 GODMODE` (`100.000%` invulnerable SLA, all 4 weapon mods at `MK-III`, triple-speed `kill -9` dash, and floating pixel crown). Re-enter to toggle back off.
 - **Procedural Web Audio Synth**: 100% dependency-free chiptune bassline & weapon/datacenter SFX via Web Audio API (toggle mute with `M`).
 - **Cross-Device Persistent Global Leaderboard**: Backed by Cloudflare Workers + D1 (`GET/POST /api/leaderboard`) so high scores persist across phones, tablets, and desktops — with automatic `localStorage` caching and offline score sync queue when playing offline as a PWA.

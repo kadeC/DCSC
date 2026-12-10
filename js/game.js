@@ -82,12 +82,19 @@ export class Game {
     this.sectorIndex = 0;
     this.loopCount = 1;
     this.nextBossDist = SECTORS[0].bossDist;
+    this.ramCollected = 0;
+    this.nextRamBossAt = 8;
+    this.ramBossPending = false;
+    this.ramBossDelay = 0;
+    this.bossesDefeated = 0;
 
     this.shakeTimer = 0;
     this.shakeIntensity = 0;
     this.bossIntroTimer = 0;
     this.loopBannerTimer = 0;
     this.godBannerTimer = 0;
+    this.matrixTimer = 0;
+    this.matrixGlitchFlash = 0;
     this.ambientLogTimer = 9;
 
     // Konami Code God Mode state (persists if entered on Title Screen!)
@@ -732,9 +739,16 @@ export class Game {
     this.sectorIndex = 0;
     this.loopCount = 1;
     this.nextBossDist = SECTORS[0].bossDist;
+    this.ramCollected = 0;
+    this.nextRamBossAt = 8;
+    this.ramBossPending = false;
+    this.ramBossDelay = 0;
+    this.bossesDefeated = 0;
     this.shakeTimer = 0;
     this.bossIntroTimer = 0;
     this.loopBannerTimer = 0;
+    this.matrixTimer = 0;
+    this.matrixGlitchFlash = 0;
     this.hitStop = 0;
 
     this.player = new Player(120, GROUND_Y - 46);
@@ -852,7 +866,8 @@ export class Game {
   }
 
   addScore(points) {
-    const gained = Math.round(points * this.combo);
+    const matrixMult = this.matrixTimer > 0 ? 2 : 1;
+    const gained = Math.round(points * this.combo * matrixMult);
     this.score += gained;
     return gained;
   }
@@ -1096,6 +1111,19 @@ export class Game {
       return;
     }
 
+    if (pk.type === 'matrix') {
+      this.matrixTimer = 10.5;
+      this.matrixGlitchFlash = 0.55;
+      this.sound.sfxMatrixGlitch();
+      this.addShake(7, 0.25);
+      this.bumpCombo();
+      this.logSys(SYSLOG_QUIPS.powerup.matrix);
+      this.spawnExplosion(pk.x + 14, pk.y + 14, '#00ff66', 24);
+      this.spawnFloatingText(this.player.centerX, this.player.y - 24, 'GLITCH IN THE MATRIX! (10s)', '#00ff66', 16);
+      this.updateHud();
+      return;
+    }
+
     const isSpecial = pk.type === 'sudo' || pk.type === 'shield';
     this.sound.sfxPickup(isSpecial);
     this.logSys(SYSLOG_QUIPS.powerup[pk.type]);
@@ -1111,8 +1139,17 @@ export class Game {
     } else if (pk.type === 'ram') {
       const pts = this.addScore(1337);
       this.bumpCombo();
+      this.ramCollected++;
       this.spawnFloatingText(pk.x + 13, pk.y - 6, `+${pts} ECC RAM`, COLORS.emerald, 13);
       this.spawnExplosion(pk.x + 13, pk.y + 13, COLORS.emerald, 10);
+      if (this.ramCollected >= this.nextRamBossAt) {
+        this.nextRamBossAt += 10;
+        this.ramBossPending = true;
+        this.ramBossDelay = 0.65;
+        if (!this.boss) {
+          this.spawnFloatingText(this.player.centerX, this.player.y - 26, 'ECC HOARD DETECTED!', COLORS.gold, 14);
+        }
+      }
     } else if (pk.type === 'shield') {
       this.player.hasShield = true;
       this.spawnFloatingText(pk.x + 13, pk.y - 6, 'FIREWALL ONLINE', '#60a5fa', 13);
@@ -1136,27 +1173,51 @@ export class Game {
     this.logSys(`${SYSLOG_QUIPS.bossSpawn[bossType]}${loopTag}`);
   }
 
+  spawnBonusBoss(bossType) {
+    this.level.prepareBossArena(this.cameraX);
+    this.boss = new Boss(bossType, this.cameraX, this.difficultyTier);
+    this.bossIntroTimer = 2.8;
+    this.sound.sfxBossAlarm();
+    this.sound.startMusic(true);
+    this.logSys(SYSLOG_QUIPS.bossSpawn[bossType]);
+  }
+
   handleBossDefeated() {
     const b = this.boss;
     b.dead = true;
+    this.bossesDefeated++;
     this.sound.sfxBossDefeat();
     this.addShake(14, 0.5);
-    this.spawnExplosion(b.x + b.w * 0.5, b.y + b.h * 0.5, COLORS.amber, 40);
-    this.spawnExplosion(b.x + b.w * 0.5, b.y + b.h * 0.5, COLORS.cyan, 30);
+    this.spawnExplosion(b.x + b.w * 0.5, b.y + b.h * 0.5, b.isBonus ? COLORS.emerald : COLORS.amber, 40);
+    this.spawnExplosion(b.x + b.w * 0.5, b.y + b.h * 0.5, b.isBonus ? COLORS.gold : COLORS.cyan, 30);
 
-    const bossBonus = Math.round(31337 * (1 + this.difficultyTier * 0.5));
+    const baseBonus = b.isBonus ? 40960 : 31337;
+    const bossBonus = Math.round(baseBonus * (1 + this.difficultyTier * 0.5));
     const pts = this.addScore(bossBonus);
-    this.spawnFloatingText(b.x + b.w * 0.5, b.y + 20, `PATCHED! +${pts}`, COLORS.emerald, 18);
+    this.spawnFloatingText(
+      b.x + b.w * 0.5,
+      b.y + 20,
+      b.isBonus ? `RAM RECLAIMED! +${pts}` : `PATCHED! +${pts}`,
+      COLORS.emerald,
+      18
+    );
     this.logSys(SYSLOG_QUIPS.bossDefeat[b.type]);
 
-    this.player.integrity = Math.min(this.player.maxIntegrity, this.player.integrity + 35);
+    this.player.integrity = Math.min(this.player.maxIntegrity, this.player.integrity + (b.isBonus ? 40 : 35));
     this.pickups.push(new Pickup('coolant', this.cameraX + GAME_WIDTH * 0.56, 310));
     this.pickups.push(new Pickup('mod', this.cameraX + GAME_WIDTH * 0.68, 310, this.level.randomModId()));
+    if (b.isBonus) {
+      this.pickups.push(new Pickup(this.player.hasShield ? 'sudo' : 'shield', this.cameraX + GAME_WIDTH * 0.78, 310));
+    }
 
     this.boss = null;
     this.level.resumeAfterBoss(this.cameraX + GAME_WIDTH);
 
-    if (this.sectorIndex < LOOP_BOSS_COUNT - 1) {
+    if (b.isBonus) {
+      // Bonus ambush boss cleared — give breathing room before the current sector's boss
+      this.nextBossDist = Math.max(this.nextBossDist, this.distance + 420);
+      this.spawnFloatingText(this.player.centerX, this.player.y - 26, 'BONUS BOSS CLEARED!', COLORS.gold, 15);
+    } else if (this.sectorIndex < LOOP_BOSS_COUNT - 1) {
       this.sectorIndex++;
       const nextSec = this.currentSector;
       const loopSpan = Math.max(850, 1100 - this.difficultyTier * 45);
@@ -1184,6 +1245,13 @@ export class Game {
         `CRIT  overclock: ALL 5 BOSSES CLEARED! Restarting gauntlet at LOOP ${this.loopCount} — enemies & bosses escalated!`
       );
     }
+
+    // Guaranteed Glitch in the Matrix token after every 2 bosses defeated!
+    if (this.bossesDefeated > 0 && this.bossesDefeated % 2 === 0) {
+      this.pickups.push(new Pickup('matrix', this.cameraX + GAME_WIDTH * 0.44, 295));
+      this.spawnFloatingText(this.cameraX + GAME_WIDTH * 0.44 + 14, 276, 'GLITCH TOKEN DETECTED!', '#00ff66', 13);
+    }
+
     this.sound.startMusic(false);
   }
 
@@ -1212,6 +1280,11 @@ export class Game {
 
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.bossIntroTimer > 0) this.bossIntroTimer = Math.max(0, this.bossIntroTimer - dt);
+    if (this.matrixTimer > 0) this.matrixTimer = Math.max(0, this.matrixTimer - dt);
+    if (this.matrixGlitchFlash > 0) this.matrixGlitchFlash = Math.max(0, this.matrixGlitchFlash - dt);
+
+    // Neo bullet-time during Glitch in the Matrix: enemies & enemy shots run at 0.65x while you stay full speed!
+    const enemyDt = this.matrixTimer > 0 ? dt * 0.65 : dt;
 
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
@@ -1235,7 +1308,13 @@ export class Game {
       this.cameraX += scroll * dt;
       this.distance = this.cameraX / 12;
 
-      if (this.distance >= this.nextBossDist) {
+      if (this.ramBossPending) {
+        this.ramBossDelay -= dt;
+        if (this.ramBossDelay <= 0) {
+          this.ramBossPending = false;
+          this.spawnBonusBoss('ramaltman');
+        }
+      } else if (this.distance >= this.nextBossDist) {
         this.spawnBossForCurrentSector();
       }
     }
@@ -1243,6 +1322,7 @@ export class Game {
     this.level.update(this.cameraX, sec.id, this.enemies, this.pickups, {
       tier: this.difficultyTier,
       otterEnabled: this.otterModeEnabled,
+      bossesDefeated: this.bossesDefeated,
     });
 
     this.player.update(
@@ -1286,7 +1366,7 @@ export class Game {
     // Update Projectiles & Collisions (including piercing rail, bouncing AoE mortar, shootable missiles!)
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
-      pr.update(dt, this.player, this.level.platforms);
+      pr.update(pr.fromPlayer ? dt : enemyDt, this.player, this.level.platforms);
 
       if (pr.x < this.cameraX - 90 || pr.x > this.cameraX + GAME_WIDTH + 140 || pr.y < -60 || pr.y > GAME_HEIGHT + 60) {
         pr.dead = true;
@@ -1367,7 +1447,15 @@ export class Game {
       } else if (!pr.dead && !pr.fromPlayer) {
         if (overlaps(pr, this.player, 4)) {
           pr.dead = true;
-          this.damagePlayer(18, pr.label === '$$$' ? 'EGRESS TAX!' : pr.label === 'RST' ? 'TCP RST!' : 'PACKET LOSS!');
+          const hitTxt =
+            pr.kind === 'ramstick'
+              ? 'RAM SLAMMED!'
+              : pr.label === '$$$'
+              ? 'EGRESS TAX!'
+              : pr.label === 'RST'
+              ? 'TCP RST!'
+              : 'PACKET LOSS!';
+          this.damagePlayer(18, hitTxt);
         }
       }
 
@@ -1376,7 +1464,7 @@ export class Game {
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
-      e.update(dt, this.player, this.projectiles, this.level.gaps);
+      e.update(enemyDt, this.player, this.projectiles, this.level.gaps);
 
       if (!e.dead && overlaps(this.player, e, 5)) {
         if (this.player.dashing || this.player.isSudo || this.player.godMode) {
@@ -1417,11 +1505,17 @@ export class Game {
     }
 
     if (this.boss && !this.boss.dead) {
-      this.boss.update(dt, this.player, this.projectiles, this.enemies, this.particles, this.sound, {
+      this.boss.update(enemyDt, this.player, this.projectiles, this.enemies, this.particles, this.sound, {
         otterEnabled: this.otterModeEnabled,
       });
       if (overlaps(this.player, this.boss, 8)) {
-        this.damagePlayer(22, this.boss.type === 'lvv' ? 'UNBADGED VENDOR!' : 'KERNEL PANIC!');
+        const contactTxt =
+          this.boss.type === 'ramaltman'
+            ? 'RAM ALTMAN!'
+            : this.boss.type === 'lvv'
+            ? 'UNBADGED VENDOR!'
+            : 'KERNEL PANIC!';
+        this.damagePlayer(22, contactTxt);
       }
       if (this.boss.beamActive > 0) {
         const beamBox = { x: this.cameraX, y: this.boss.beamY - 14, w: this.boss.x - this.cameraX, h: 28 };
@@ -1567,6 +1661,7 @@ export class Game {
     const buffs = [];
     if (this.loopCount > 1) buffs.push(`<span class="buff buff-loop">LOOP ${this.loopCount}</span>`);
     if (p.godMode) buffs.push('<span class="buff buff-god">UID=0 GOD</span>');
+    if (this.matrixTimer > 0) buffs.push(`<span class="buff buff-matrix">MATRIX ${this.matrixTimer.toFixed(1)}s</span>`);
     if (p.hasShield) buffs.push('<span class="buff buff-fw">FIREWALL</span>');
     if (p.coffeeTimer > 0) buffs.push(`<span class="buff buff-mate">MATE ${p.coffeeTimer.toFixed(1)}s</span>`);
     if (p.otterSlowTimer > 0) buffs.push(`<span class="buff buff-otter">OTTER SLOW ${p.otterSlowTimer.toFixed(1)}s</span>`);
@@ -1769,6 +1864,8 @@ export class Game {
       godBannerTimer: this.godBannerTimer,
       loopCount: this.loopCount,
       loopBannerTimer: this.loopBannerTimer,
+      matrixTimer: this.matrixTimer,
+      matrixGlitchFlash: this.matrixGlitchFlash,
     });
 
     requestAnimationFrame((t) => this.loop(t));

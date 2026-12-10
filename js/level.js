@@ -252,6 +252,11 @@ export class LevelGenerator {
       }
     }
 
+    // Occasional rare Glitch in the Matrix token in corridors after player has cleared at least 2 bosses
+    if ((opts.bossesDefeated || 0) >= 2 && this.chunkCount % 9 === 0 && Math.random() < 0.45) {
+      pickups.push(new Pickup('matrix', startX + Math.round(chunkW * 0.5), 278));
+    }
+
     // Periodic guaranteed weapon mod crate every 3 chunks so players unlock & upgrade mods rapidly!
     if (this.chunkCount % 3 === 0) {
       pickups.push(new Pickup('mod', startX + chunkW - 86, 316, this.randomModId()));

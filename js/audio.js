@@ -179,6 +179,23 @@ export class SoundEngine {
     this.playTone(340, 0.22, 'sawtooth', 0.18, 120, 0.09);
   }
 
+  sfxRamSlam() {
+    // Heavy DIMM-latch thud + metallic DDR5 gold-pin chime
+    this.playNoise(0.14, 0.24, 650);
+    this.playTone(165, 0.16, 'sawtooth', 0.22, 62);
+    this.playTone(1180, 0.08, 'triangle', 0.14, 1560, 0.03);
+  }
+
+  sfxMatrixGlitch() {
+    // Iconic digital glitch stutter + descending green-phosphor shimmer
+    const glitchFreqs = [1320, 330, 1760, 440, 990, 220, 660];
+    glitchFreqs.forEach((f, i) => {
+      this.playTone(f, 0.055, i % 2 === 0 ? 'square' : 'sawtooth', 0.16, f * 0.72, i * 0.042);
+    });
+    this.playNoise(0.22, 0.18, 3200);
+    this.playTone(220, 0.48, 'sine', 0.18, 110, 0.18);
+  }
+
   sfxEnemyHit() {
     this.playTone(310, 0.055, 'square', 0.14, 160);
   }

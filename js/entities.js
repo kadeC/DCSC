@@ -357,7 +357,7 @@ export class Projectile {
     this.color = color;
     this.damage = damage;
 
-    this.kind = opts.kind || 'bolt'; // 'bolt' | 'rail' | 'mortar' | 'missile' | 'wave'
+    this.kind = opts.kind || 'bolt'; // 'bolt' | 'rail' | 'mortar' | 'missile' | 'wave' | 'ramstick'
     this.w = opts.w || (this.kind === 'rail' ? 38 : this.kind === 'mortar' ? 14 : fromPlayer ? 18 : 14);
     this.h = opts.h || (this.kind === 'rail' ? 6 : this.kind === 'mortar' ? 14 : fromPlayer ? 7 : 10);
     this.life = opts.life || (this.kind === 'mortar' ? 2.6 : 2.1);
@@ -370,6 +370,7 @@ export class Projectile {
     this.aoe = opts.aoe || 0;
     this.homing = opts.homing || false;
     this.shootable = opts.shootable || false;
+    this.spin = opts.spin || false;
     this.waveAmp = opts.waveAmp || 0;
     this.waveFreq = opts.waveFreq || 0;
     this.age = 0;
@@ -378,7 +379,7 @@ export class Projectile {
 
   update(dt, player, platforms) {
     this.age += dt;
-    if (this.kind === 'rail' || this.kind === 'mortar' || this.kind === 'missile') {
+    if (this.kind === 'rail' || this.kind === 'mortar' || this.kind === 'missile' || this.kind === 'ramstick') {
       this.trail.push({ x: this.x + this.w * 0.5, y: this.y + this.h * 0.5 });
       if (this.trail.length > 7) this.trail.shift();
     }
@@ -585,21 +586,23 @@ export class Enemy {
 export class Boss {
   constructor(type, arenaX, tier = 0) {
     this.id = NEXT_ENTITY_ID++;
-    this.type = type; // 'dns' | 'lvv' | 'kernel' | 'bgp' | 'cloudbill'
+    this.type = type; // 'dns' | 'lvv' | 'kernel' | 'bgp' | 'cloudbill' | 'ramaltman'
     this.tier = Math.max(0, tier);
+    this.isBonus = type === 'ramaltman';
     this.arenaX = arenaX;
     this.x = arenaX + 860;
     this.targetX = arenaX + 740;
     this.y =
       type === 'dns' ? 160
       : type === 'lvv' ? 236
+      : type === 'ramaltman' ? 198
       : type === 'bgp' ? 140
       : type === 'cloudbill' ? 145
       : 210;
-    this.w = type === 'kernel' ? 128 : type === 'cloudbill' ? 124 : type === 'lvv' ? 112 : 112;
-    this.h = type === 'kernel' ? 170 : type === 'cloudbill' ? 148 : type === 'lvv' ? 144 : type === 'bgp' ? 116 : 132;
+    this.w = type === 'kernel' ? 128 : type === 'cloudbill' ? 124 : type === 'ramaltman' ? 118 : 112;
+    this.h = type === 'kernel' ? 170 : type === 'cloudbill' ? 148 : type === 'ramaltman' ? 152 : type === 'lvv' ? 144 : type === 'bgp' ? 116 : 132;
 
-    const hpMap = { dns: 44, lvv: 58, kernel: 66, bgp: 78, cloudbill: 94 };
+    const hpMap = { dns: 44, lvv: 58, kernel: 66, bgp: 78, cloudbill: 94, ramaltman: 68 };
     this.maxHp = Math.round((hpMap[type] || 60) * (1 + this.tier * 0.45));
     this.hp = this.maxHp;
     this.phase = 1;
@@ -615,8 +618,8 @@ export class Boss {
     this.beamActive = 0;
     this.beamY = 360;
 
-    // Vertical falling columns / invoice slams (BGP / Cloud Bill)
-    this.columns = []; // { x, w, warn, active, label, color }
+    // Vertical falling columns / invoice slams / giant RAM pillars
+    this.columns = []; // { x, w, warn, active, label, color, style }
     this.teleportTrail = null; // { fromX, fromY, toX, toY, alpha }
 
     // Fiber-optic cable whips (LVV — Low Voltage Vendor)
@@ -628,9 +631,14 @@ export class Boss {
       kernel: 'KERNEL PANIC 0xDEADBEEF',
       bgp: 'BGP HIJACKER // AS666',
       cloudbill: 'THE CLOUD BILL ($999K/MO)',
+      ramaltman: 'RAM ALTMAN',
+    };
+    const subtitles = {
+      ramaltman: '7-TRILLION-GB DDR5 OVERLORD // GIANT RAM STICKS',
     };
     const baseName = names[type] || 'SEV-1 ANOMALY';
     this.name = this.tier > 0 ? `${baseName} [L${this.tier + 1}]` : baseName;
+    this.subtitle = subtitles[type] || null;
   }
 
   update(dt, player, projectiles, enemies, particles, sound, opts = {}) {
@@ -655,7 +663,8 @@ export class Boss {
         col.warn -= dt;
         if (col.warn <= 0) {
           col.active = 0.55;
-          sound.sfxBossAlarm();
+          if (col.style === 'ram' && sound.sfxRamSlam) sound.sfxRamSlam();
+          else sound.sfxBossAlarm();
         }
       } else if (col.active > 0) {
         col.active -= dt;
@@ -709,6 +718,10 @@ export class Boss {
       // Strides & hovers on rolling fiber-reel cart along the right aisle
       this.y = 248 + Math.sin(this.timer * (enraged ? 2.6 : 1.7) * moveBoost) * 44;
       this.x = this.targetX + Math.sin(this.timer * (enraged ? 1.8 : 1.15) * moveBoost) * 68;
+    } else if (this.type === 'ramaltman') {
+      // Levitates on a swirling halo of ECC DDR5 sticks
+      this.y = 192 + Math.sin(this.timer * (enraged ? 2.5 : 1.65) * moveBoost) * 62;
+      this.x = this.targetX + Math.cos(this.timer * (enraged ? 1.7 : 1.15) * moveBoost) * 58;
     } else if (this.type === 'kernel') {
       this.y = 225 + Math.sin(this.timer * (enraged ? 2.1 : 1.3) * moveBoost) * 55;
       this.x = this.targetX + Math.sin(this.timer * 0.9 * moveBoost) * 44;
@@ -1005,6 +1018,67 @@ export class Boss {
         }
         this.beamY = Math.max(255, Math.min(GROUND_Y - 28, player.centerY));
         this.beamWarning = 0.85 * warnMult;
+      }
+    } else if (this.type === 'ramaltman') {
+      // RAM ALTMAN — Attacks with Giant Sticks of ECC DDR5 RAM!
+      this.attackTimer = (enraged ? 1.38 : 1.85) * cadenceMult;
+      if (this.attackIndex === 0) {
+        // Giant Horizontal DDR5 RAM Spear Volley (staggered lanes so player jumps & slides through!)
+        const count = Math.min(5, (enraged ? 4 : 3) + Math.min(2, tier));
+        const lanes = [GROUND_Y - 26, 355, 285, 220, 398];
+        for (let i = 0; i < count; i++) {
+          const laneY = i === 0
+            ? Math.max(225, Math.min(GROUND_Y - 26, player.centerY - 9))
+            : lanes[(i + Math.floor(this.timer)) % lanes.length];
+          const spd = (310 + i * 32) * speedMult;
+          projectiles.push(new Projectile(
+            originX - i * 28,
+            laneY,
+            -spd,
+            0,
+            false,
+            i % 2 === 0 ? '128GB DDR5' : 'ECC DIMM',
+            COLORS.emerald,
+            1,
+            { kind: 'ramstick', w: 62, h: 18, life: 3.4 }
+          ));
+        }
+        if (sound.sfxRamSlam) sound.sfxRamSlam();
+      } else if (this.attackIndex === 1) {
+        // Giant Falling Vertical DDR5 RAM Stick Pillars slamming into floor DIMM slots!
+        const colCount = Math.min(5, (enraged ? 4 : 3) + Math.min(2, tier));
+        const span = 560 / Math.max(1, colCount);
+        for (let i = 0; i < colCount; i++) {
+          const cx = i === 0
+            ? Math.max(this.arenaX + 60, Math.min(this.arenaX + 610, player.centerX - 30))
+            : this.arenaX + 75 + i * span + (Math.random() * 34 - 17);
+          this.columns.push({
+            x: cx,
+            w: 58,
+            warn: 0.88 * warnMult,
+            active: 0,
+            label: i % 2 === 0 ? 'DDR5 SLOT' : '7T-GB RAM',
+            color: COLORS.emerald,
+            style: 'ram',
+          });
+        }
+      } else {
+        // Spinning Bouncing Giant ECC RAM Slabs thrown across the aisle!
+        const count = Math.min(5, (enraged ? 4 : 3) + Math.min(2, tier));
+        for (let i = 0; i < count; i++) {
+          projectiles.push(new Projectile(
+            originX,
+            originY - 10,
+            (-260 - i * 62) * speedMult,
+            -220 - i * 48,
+            false,
+            i % 2 === 0 ? 'ECC-RAM' : 'HBM3E',
+            i % 2 === 0 ? COLORS.emerald : COLORS.gold,
+            1,
+            { kind: 'ramstick', spin: true, gravity: 850, bounces: 3, w: 48, h: 16, life: 3.3 }
+          ));
+        }
+        if (sound.sfxRamSlam) sound.sfxRamSlam();
       }
     }
   }
